@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+﻿import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Area,
   AreaChart,
@@ -11,733 +12,410 @@ import {
 
 import AddDeviceModal from "../components/AddDeviceModal";
 import { getDashboardStats } from "../api/dashboard";
-import type { DashboardStats } from "../types";
-
-// ============================================================
-// TYPES
-// ============================================================
+import { getHomeDevices } from "../api/devices";
+import { getHomeRooms } from "../api/rooms";
+import { mapApiDevices } from "../api/deviceMapper";
+import { useHomeContext } from "../contexts/HomeContext";
+import type { DashboardStats, Device, Room } from "../types";
 
 type PowerPoint = {
   time: string;
   power: number;
 };
 
-// ============================================================
-// HELPERS
-// ============================================================
-
 function formatNumber(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
 }
 
 function formatDate(value?: string | null): string {
-  if (!value) {
-    return "—";
-  }
-
+  if (!value) return "—";
   const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "—";
-  }
-
+  if (Number.isNaN(date.getTime())) return "—";
   return date.toLocaleString();
 }
 
-// ============================================================
-// DASHBOARD
-// ============================================================
-
 export default function Dashboard() {
-  const [selectedLocation, setSelectedLocation] = useState("ALL");
+  const { currentHome, currentHomeId } = useHomeContext();
 
   const [quickScene, setQuickScene] = useState<string | null>(null);
-
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [rooms, setRooms] = useState<Room[]>([]);
 
   const [loading, setLoading] = useState(true);
-
   const [error, setError] = useState("");
-
-  // Currently there is no backend power-history endpoint
-  // connected to this page.
-  //
-  // Therefore we intentionally keep the chart empty instead
-  // of displaying fabricated telemetry.
   const [powerData] = useState<PowerPoint[]>([]);
-
-  // ============================================================
-  // LOAD DASHBOARD
-  // ============================================================
 
   const loadDashboard = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
 
-      const data = await getDashboardStats();
+      const statsPromise = getDashboardStats();
+      const devicesPromise = currentHomeId
+        ? getHomeDevices(currentHomeId).then(mapApiDevices)
+        : Promise.resolve<Device[]>([]);
+      const roomsPromise = currentHomeId
+        ? getHomeRooms(currentHomeId)
+        : Promise.resolve<Room[]>([]);
 
-      setStats(data);
+      const [statsRes, devicesRes, roomsRes] = await Promise.all([
+        statsPromise,
+        devicesPromise,
+        roomsPromise,
+      ]);
+
+      setStats(statsRes);
+      setDevices(devicesRes);
+      setRooms(roomsRes);
     } catch (err) {
-      console.error(
-        "[DASHBOARD] Failed to load dashboard:",
-        err
-      );
-
-      setError(
-        "Unable to load dashboard data from the server."
-      );
+      console.error("[DASHBOARD] Failed to load dashboard:", err);
+      setError("Unable to load dashboard data from the server.");
     } finally {
       setLoading(false);
     }
-  }, []);
-
-  // ============================================================
-  // INITIAL LOAD
-  // ============================================================
+  }, [currentHomeId]);
 
   useEffect(() => {
-    loadDashboard();
+    void loadDashboard();
   }, [loadDashboard]);
-
-  // ============================================================
-  // DEVICE ADDED
-  // ============================================================
-
-  const handleDeviceAdded = async () => {
-    await loadDashboard();
-  };
-
-  // ============================================================
-  // QUICK SCENE
-  // ============================================================
 
   const handleSceneTrigger = (sceneName: string) => {
     setQuickScene(sceneName);
-
-    setTimeout(() => {
+    window.setTimeout(() => {
       setQuickScene(null);
     }, 3000);
   };
 
-  // ============================================================
-  // DERIVED VALUES
-  // ============================================================
-
-  const totalDevices =
-    stats?.devices.total ?? null;
-
+  const totalDevices = stats?.devices.total ?? devices.length;
   const onlineDevices =
-    stats?.devices.online ?? null;
-
-  const offlineDevices =
-    stats?.devices.offline ?? null;
-
-  const commandStats =
-    stats?.commands ?? null;
-
-  const latestCommand =
-    stats?.latest_command ?? null;
-
-  // ============================================================
-  // RENDER
-  // ============================================================
+    stats?.devices.online ??
+    devices.filter((d) => d.status?.toLowerCase() === "online").length;
+  const totalCommands = stats?.commands?.total ?? 0;
+  const latestCommand = stats?.latest_command ?? null;
 
   return (
-    <div className="flex-1 space-y-8 p-6 md:p-8">
-
-      {/* ====================================================== */}
+    <div className="mx-auto max-w-6xl space-y-6 p-5 md:p-7">
       {/* HEADER */}
-      {/* ====================================================== */}
-
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-
-          <div className="flex items-center gap-3">
-
-            <h1 className="text-2xl font-black tracking-wide text-white">
-              Human Tech Engine
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-bold tracking-tight text-white md:text-2xl">
+              {currentHome ? currentHome.name : "Smart Home Overview"}
             </h1>
-
-            <span className="flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-400">
-
-              <span className="h-2 w-2 animate-ping rounded-full bg-emerald-400" />
-
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
               MQTT Live
-
             </span>
-
           </div>
-
-          <p className="mt-1 text-xs text-white/50">
-            Real-time IoT Telemetry & Enterprise Control Panel
+          <p className="mt-1 text-xs text-slate-400">
+            Clean control hub for your rooms, connected devices, and automation.
           </p>
-
         </div>
 
-        <div className="flex items-center gap-3">
-
-          <select
-            value={selectedLocation}
-            onChange={(event) =>
-              setSelectedLocation(event.target.value)
-            }
-            className="rounded-xl border border-white/10 bg-black/50 px-4 py-2 text-sm font-medium text-white outline-none backdrop-blur-md focus:border-cyan-400 [&>option]:bg-slate-900"
+        <div className="flex items-center gap-2.5">
+          <Link
+            to="/rooms"
+            className="rounded-xl border border-slate-700/80 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
           >
-
-            <option value="ALL">
-              All Properties
-            </option>
-
-            <option value="HOME">
-              Rajshahi Residence
-            </option>
-
-            <option value="COW_SHED">
-              Cow Shed Project
-            </option>
-
-            <option value="OFFICE">
-              Matarbari HQ
-            </option>
-
-          </select>
-
+            Manage Rooms
+          </Link>
           <button
             type="button"
             onClick={() => setIsModalOpen(true)}
-            className="flex items-center gap-2 rounded-xl bg-cyan-500 px-4 py-2 text-sm font-bold text-slate-950 transition hover:bg-cyan-400 active:scale-95"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-500 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-cyan-400"
           >
-
             <span>+</span>
-
             <span>Add Device</span>
-
           </button>
-
         </div>
-
       </div>
 
-      {/* ====================================================== */}
-      {/* ERROR */}
-      {/* ====================================================== */}
-
+      {/* ERROR BANNER */}
       {error && (
-        <div className="flex flex-col gap-3 rounded-2xl border border-rose-500/20 bg-rose-500/10 p-4 sm:flex-row sm:items-center sm:justify-between">
-
-          <p className="text-sm text-rose-300">
-            {error}
-          </p>
-
+        <div className="flex items-center justify-between gap-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
+          <span>{error}</span>
           <button
             type="button"
-            onClick={loadDashboard}
-            className="rounded-xl bg-rose-500/20 px-4 py-2 text-xs font-bold text-rose-300 transition hover:bg-rose-500/30"
+            onClick={() => void loadDashboard()}
+            className="rounded-lg bg-rose-500/20 px-3 py-1 font-semibold text-rose-200 hover:bg-rose-500/30"
           >
             Retry
           </button>
-
         </div>
       )}
 
-      {/* ====================================================== */}
-      {/* LOADING */}
-      {/* ====================================================== */}
-
-      {loading && (
-        <div className="rounded-3xl border border-white/10 bg-black/40 p-4 text-center backdrop-blur-xl">
-
-          <p className="animate-pulse text-xs font-semibold text-cyan-400">
-            Loading live dashboard data...
+      {/* COMPACT STATS ROW */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4">
+          <p className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+            Devices Online
           </p>
-
+          <div className="mt-1.5 flex items-baseline justify-between">
+            <span className="text-2xl font-bold text-white">
+              {loading ? "—" : `${formatNumber(onlineDevices)} / ${formatNumber(totalDevices)}`}
+            </span>
+            <span className="text-xs font-medium text-emerald-400">
+              {totalDevices > 0
+                ? `${Math.round((onlineDevices / totalDevices) * 100)}% ready`
+                : "No devices"}
+            </span>
+          </div>
         </div>
-      )}
 
-      {/* ====================================================== */}
-      {/* KPI CARDS */}
-      {/* ====================================================== */}
-
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-
-        {/* TOTAL DEVICES */}
-
-        <div className="rounded-3xl border border-white/10 bg-black/40 p-5 backdrop-blur-xl">
-
-          <div className="flex items-center justify-between text-white/40">
-
-            <span className="text-xs font-bold uppercase">
-              Total Hardware
-            </span>
-
-            <span className="text-lg">
-              📡
-            </span>
-
-          </div>
-
-          <div className="mt-3 flex items-baseline gap-2">
-
-            <span className="text-3xl font-black text-white">
-              {totalDevices === null
-                ? "—"
-                : formatNumber(totalDevices)}
-            </span>
-
-            <span className="text-xs font-semibold text-emerald-400">
-              {onlineDevices === null
-                ? "—"
-                : `${formatNumber(onlineDevices)} Online`}
-            </span>
-
-          </div>
-
-          <p className="mt-2 text-[11px] text-white/40">
-            {offlineDevices === null
-              ? "Offline: —"
-              : `Offline: ${formatNumber(offlineDevices)}`}
+        <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4">
+          <p className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+            Rooms Configured
           </p>
-
-        </div>
-
-        {/* CONNECTION STATUS */}
-
-        <div className="rounded-3xl border border-white/10 bg-black/40 p-5 backdrop-blur-xl">
-
-          <div className="flex items-center justify-between text-white/40">
-
-            <span className="text-xs font-bold uppercase">
-              Device Availability
+          <div className="mt-1.5 flex items-baseline justify-between">
+            <span className="text-2xl font-bold text-cyan-300">
+              {loading ? "—" : formatNumber(rooms.length)}
             </span>
-
-            <span className="text-lg">
-              ⚡
-            </span>
-
-          </div>
-
-          <div className="mt-3 flex items-baseline gap-2">
-
-            <span className="text-3xl font-black text-cyan-400">
-
-              {totalDevices && totalDevices > 0
-                ? `${Math.round(
-                    ((onlineDevices ?? 0) /
-                      totalDevices) *
-                      100
-                  )}%`
-                : "—"}
-
-            </span>
-
-          </div>
-
-          <p className="mt-2 text-[11px] text-white/40">
-            Based on latest heartbeat
-          </p>
-
-        </div>
-
-        {/* COMMANDS */}
-
-        <div className="rounded-3xl border border-white/10 bg-black/40 p-5 backdrop-blur-xl">
-
-          <div className="flex items-center justify-between text-white/40">
-
-            <span className="text-xs font-bold uppercase">
-              Commands
-            </span>
-
-            <span className="text-lg">
-              ⚙️
-            </span>
-
-          </div>
-
-          <div className="mt-3 flex items-baseline gap-2">
-
-            <span className="text-3xl font-black text-white">
-
-              {commandStats
-                ? formatNumber(commandStats.total)
-                : "—"}
-
-            </span>
-
-          </div>
-
-          <p className="mt-2 text-[11px] text-white/40">
-
-            {commandStats
-              ? `${commandStats.pending} pending • ${commandStats.completed} completed`
-              : "Command data unavailable"}
-
-          </p>
-
-        </div>
-
-        {/* SYSTEM STATUS */}
-
-        <div className="rounded-3xl border border-white/10 bg-black/40 p-5 backdrop-blur-xl">
-
-          <div className="flex items-center justify-between text-white/40">
-
-            <span className="text-xs font-bold uppercase">
-              System Status
-            </span>
-
-            <span className="text-lg">
-              🛡️
-            </span>
-
-          </div>
-
-          <div className="mt-3 flex items-baseline gap-2">
-
-            <span className="text-2xl font-black text-emerald-400">
-              {error
-                ? "DEGRADED"
-                : loading
-                ? "LOADING"
-                : "OPERATIONAL"}
-            </span>
-
-          </div>
-
-          <p className="mt-2 text-[11px] text-white/40">
-
-            Heartbeat timeout:{" "}
-            {stats?.offline_after_seconds ?? "—"}s
-
-          </p>
-
-        </div>
-
-      </div>
-
-      {/* ====================================================== */}
-      {/* COMMAND ACTIVITY */}
-      {/* ====================================================== */}
-
-      <div className="rounded-3xl border border-white/10 bg-black/40 p-6 backdrop-blur-xl">
-
-        <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-
-          <div>
-
-            <h2 className="text-base font-bold text-white">
-              Command Activity
-            </h2>
-
-            <p className="text-xs text-white/40">
-              Live command lifecycle statistics
-            </p>
-
-          </div>
-
-          {latestCommand && (
-            <div className="text-right">
-
-              <p className="text-[10px] uppercase tracking-wider text-white/30">
-                Latest Command
-              </p>
-
-              <p className="font-mono text-xs text-cyan-400">
-                {latestCommand.command}
-              </p>
-
-            </div>
-          )}
-
-        </div>
-
-        {commandStats ? (
-
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-
-            {[
-              ["Total", commandStats.total],
-              ["Pending", commandStats.pending],
-              ["Sent", commandStats.sent],
-              ["Completed", commandStats.completed],
-              ["Failed", commandStats.failed],
-              ["Cancelled", commandStats.cancelled],
-            ].map(([label, value]) => (
-
-              <div
-                key={String(label)}
-                className="rounded-2xl border border-white/5 bg-white/[0.03] p-4"
-              >
-
-                <p className="text-[10px] font-bold uppercase tracking-wider text-white/30">
-                  {label}
-                </p>
-
-                <p className="mt-2 text-2xl font-black text-white">
-                  {formatNumber(Number(value))}
-                </p>
-
-              </div>
-
-            ))}
-
-          </div>
-
-        ) : (
-
-          <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-8 text-center">
-
-            <p className="text-xs text-white/30">
-              Command statistics unavailable.
-            </p>
-
-          </div>
-
-        )}
-
-      </div>
-
-      {/* ====================================================== */}
-      {/* LATEST COMMAND */}
-      {/* ====================================================== */}
-
-      {latestCommand && (
-        <div className="rounded-3xl border border-cyan-500/10 bg-cyan-950/10 p-6 backdrop-blur-xl">
-
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-
-            <div>
-
-              <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-400/60">
-                Latest Device Command
-              </p>
-
-              <h2 className="mt-1 font-mono text-lg font-bold text-white">
-                {latestCommand.command}
-              </h2>
-
-              <p className="mt-1 text-xs text-white/40">
-                Device: {latestCommand.device_id}
-              </p>
-
-            </div>
-
-            <div className="text-left sm:text-right">
-
-              <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-bold uppercase text-white/70">
-                {latestCommand.status}
-              </span>
-
-              <p className="mt-2 text-[10px] text-white/30">
-                {formatDate(latestCommand.created_at)}
-              </p>
-
-            </div>
-
-          </div>
-
-        </div>
-      )}
-
-      {/* ====================================================== */}
-      {/* QUICK SCENES */}
-      {/* ====================================================== */}
-
-      <div className="rounded-3xl border border-white/10 bg-black/40 p-6 backdrop-blur-xl">
-
-        <div className="mb-4 flex items-center justify-between">
-
-          <h2 className="text-base font-bold text-white">
-            One-Tap Smart Scenes
-          </h2>
-
-          {quickScene && (
-            <span className="animate-pulse font-mono text-xs text-cyan-400">
-              Executing Scene: {quickScene}...
-            </span>
-          )}
-
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-
-          <button
-            type="button"
-            onClick={() =>
-              handleSceneTrigger("Full Shutdown")
-            }
-            className="flex items-center justify-center gap-2 rounded-2xl border border-rose-500/20 bg-rose-500/10 py-3 text-xs font-bold text-rose-300 transition hover:bg-rose-500/20 active:scale-95"
-          >
-            🚨 Emergency Off
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              handleSceneTrigger("Night Mode")
-            }
-            className="flex items-center justify-center gap-2 rounded-2xl border border-indigo-500/20 bg-indigo-500/10 py-3 text-xs font-bold text-indigo-300 transition hover:bg-indigo-500/20 active:scale-95"
-          >
-            🌙 Night Mode
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              handleSceneTrigger("Away Mode")
-            }
-            className="flex items-center justify-center gap-2 rounded-2xl border border-amber-500/20 bg-amber-500/10 py-3 text-xs font-bold text-amber-300 transition hover:bg-amber-500/20 active:scale-95"
-          >
-            🛡️ Away Guard
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              handleSceneTrigger("Pump Automation")
-            }
-            className="flex items-center justify-center gap-2 rounded-2xl border border-cyan-500/20 bg-cyan-500/10 py-3 text-xs font-bold text-cyan-300 transition hover:bg-cyan-500/20 active:scale-95"
-          >
-            💧 Smart Irrigation
-          </button>
-
-        </div>
-
-      </div>
-
-      {/* ====================================================== */}
-      {/* POWER TELEMETRY */}
-      {/* ====================================================== */}
-
-      <div className="rounded-3xl border border-white/10 bg-black/40 p-6 backdrop-blur-xl">
-
-        <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-
-          <div>
-
-            <h2 className="text-lg font-bold text-white">
-              Live Power Consumption
-            </h2>
-
-            <p className="text-xs text-white/40">
-              Aggregated telemetry from connected devices
-            </p>
-
-          </div>
-
-          <span className="font-mono text-xs text-white/30">
-            Telemetry history unavailable
-          </span>
-
-        </div>
-
-        <div className="h-64 w-full">
-
-          {powerData.length > 0 ? (
-
-            <ResponsiveContainer
-              width="100%"
-              height="100%"
+            <Link
+              to="/rooms"
+              className="text-xs font-medium text-cyan-400 hover:underline"
             >
+              View rooms →
+            </Link>
+          </div>
+        </div>
 
-              <AreaChart data={powerData}>
+        <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4">
+          <p className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+            Commands Processed
+          </p>
+          <div className="mt-1.5 flex items-baseline justify-between">
+            <span className="text-2xl font-bold text-white">
+              {loading ? "—" : formatNumber(totalCommands)}
+            </span>
+            <span className="text-xs text-slate-400">
+              {stats?.commands
+                ? `${stats.commands.completed} done`
+                : "Live sync"}
+            </span>
+          </div>
+        </div>
+      </div>
 
-                <defs>
+      {/* QUICK SCENES */}
+      <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-white">
+            Quick Scenes
+          </h2>
+          {quickScene && (
+            <span className="text-xs font-medium text-cyan-300">
+              Triggered: {quickScene}
+            </span>
+          )}
+        </div>
 
-                  <linearGradient
-                    id="livePowerGlow"
-                    x1="0"
-                    y1="0"
-                    x2="0"
-                    y2="1"
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          {[
+            { label: "🚨 Emergency Off", value: "Emergency Off", cls: "border-rose-500/25 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20" },
+            { label: "🌙 Night Mode", value: "Night Mode", cls: "border-indigo-500/25 bg-indigo-500/10 text-indigo-200 hover:bg-indigo-500/20" },
+            { label: "🛡️ Away Guard", value: "Away Guard", cls: "border-amber-500/25 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20" },
+            { label: "💧 Smart Pump", value: "Smart Pump", cls: "border-cyan-500/25 bg-cyan-500/10 text-cyan-200 hover:bg-cyan-500/20" },
+          ].map((scene) => (
+            <button
+              key={scene.value}
+              type="button"
+              onClick={() => handleSceneTrigger(scene.value)}
+              className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${scene.cls}`}
+            >
+              {scene.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* DEVICES & ROOMS SNAPSHOT */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        {/* RECENT DEVICES */}
+        <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-5 lg:col-span-2">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-bold text-white">
+                Connected Devices
+              </h2>
+              <p className="text-xs text-slate-400">
+                Open Devices for full switch & room controls
+              </p>
+            </div>
+            <Link
+              to="/devices"
+              className="text-xs font-semibold text-cyan-400 hover:underline"
+            >
+              All devices ({devices.length}) →
+            </Link>
+          </div>
+
+          {devices.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-800 bg-slate-950/50 p-6 text-center">
+              <p className="text-xs text-slate-400">
+                No devices found for this home yet.
+              </p>
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(true)}
+                className="mt-3 rounded-lg bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/25"
+              >
+                + Add your first device
+              </button>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-800/80">
+              {devices.slice(0, 5).map((device) => {
+                const online = device.status?.toLowerCase() === "online";
+                const isOn = device.state?.toUpperCase() === "ON";
+                return (
+                  <div
+                    key={device.device_id || device.id}
+                    className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
                   >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-white">
+                        {device.device_name}
+                      </p>
+                      <p className="font-mono text-[11px] text-slate-400">
+                        {device.device_id} • {device.device_type}
+                      </p>
+                    </div>
 
-                    <stop
-                      offset="5%"
-                      stopColor="#06b6d4"
-                      stopOpacity={0.5}
-                    />
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                          isOn
+                            ? "bg-emerald-500/15 text-emerald-300"
+                            : "bg-slate-800 text-slate-400"
+                        }`}
+                      >
+                        {isOn ? "ON" : "OFF"}
+                      </span>
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          online ? "bg-emerald-400" : "bg-slate-600"
+                        }`}
+                        title={online ? "Online" : "Offline"}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
-                    <stop
-                      offset="95%"
-                      stopColor="#06b6d4"
-                      stopOpacity={0}
-                    />
+        {/* ROOMS & LATEST ACTIVITY */}
+        <div className="space-y-5">
+          <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-5">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-bold text-white">Rooms</h2>
+              <Link
+                to="/rooms"
+                className="text-xs font-semibold text-cyan-400 hover:underline"
+              >
+                Manage →
+              </Link>
+            </div>
 
+            {rooms.length === 0 ? (
+              <p className="text-xs text-slate-400">
+                No rooms added yet. Create rooms to organize devices.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {rooms.map((room) => (
+                  <span
+                    key={room.id}
+                    className="rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-1.5 text-xs font-medium text-slate-200"
+                  >
+                    {room.name}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-5">
+            <h2 className="mb-2 text-sm font-bold text-white">
+              Latest Command
+            </h2>
+            {latestCommand ? (
+              <div className="space-y-1 text-xs">
+                <p className="font-mono font-semibold text-cyan-300">
+                  {latestCommand.command}
+                </p>
+                <p className="text-slate-400">
+                  Device: <span className="font-mono text-slate-200">{latestCommand.device_id}</span>
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  {latestCommand.status} • {formatDate(latestCommand.created_at)}
+                </p>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400">
+                No recent device commands.
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* POWER TELEMETRY */}
+      <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-5">
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-bold text-white">
+              Power Telemetry
+            </h2>
+            <p className="text-xs text-slate-400">
+              Live power usage history
+            </p>
+          </div>
+          <span className="text-[11px] text-slate-500">
+            {powerData.length > 0 ? "Live" : "Awaiting telemetry stream"}
+          </span>
+        </div>
+
+        <div className="h-48 w-full">
+          {powerData.length > 0 ? (
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={powerData}>
+                <defs>
+                  <linearGradient id="powerFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#06b6d4" stopOpacity={0.45} />
+                    <stop offset="95%" stopColor="#06b6d4" stopOpacity={0} />
                   </linearGradient>
-
                 </defs>
-
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="#ffffff08"
-                />
-
-                <XAxis
-                  dataKey="time"
-                  stroke="#ffffff40"
-                  fontSize={11}
-                />
-
-                <YAxis
-                  stroke="#ffffff40"
-                  fontSize={11}
-                  unit="W"
-                />
-
+                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                <XAxis dataKey="time" stroke="#64748b" fontSize={11} />
+                <YAxis stroke="#64748b" fontSize={11} unit="W" />
                 <Tooltip />
-
                 <Area
                   type="monotone"
                   dataKey="power"
                   stroke="#06b6d4"
-                  strokeWidth={3}
-                  fillOpacity={1}
-                  fill="url(#livePowerGlow)"
+                  strokeWidth={2.5}
+                  fill="url(#powerFill)"
                 />
-
               </AreaChart>
-
             </ResponsiveContainer>
-
           ) : (
-
-            <div className="flex h-full items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02]">
-
-              <div className="text-center">
-
-                <p className="text-sm font-semibold text-white/50">
-                  No power telemetry available
-                </p>
-
-                <p className="mt-1 text-xs text-white/25">
-                  Connect a telemetry-producing device to populate this chart.
-                </p>
-
-              </div>
-
+            <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-slate-800 bg-slate-950/40 text-xs text-slate-400">
+              No power telemetry points recorded yet.
             </div>
-
           )}
-
         </div>
-
       </div>
-
-      {/* ====================================================== */}
-      {/* ADD DEVICE MODAL */}
-      {/* ====================================================== */}
 
       <AddDeviceModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        onDeviceAdded={handleDeviceAdded}
+        onDeviceAdded={loadDashboard}
       />
-
     </div>
   );
 }

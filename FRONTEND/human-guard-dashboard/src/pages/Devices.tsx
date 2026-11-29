@@ -10,20 +10,14 @@ import DeviceDetailsDrawer from "../components/DeviceDetailsDrawer";
 const POLL_INTERVAL_MS = 5000;
 
 export default function Devices() {
-  const {
-    currentHomeId,
-    loading: homeLoading,
-  } = useHomeContext();
+  const { currentHomeId, currentHome, loading: homeLoading } = useHomeContext();
 
   const [devices, setDevices] = useState<Device[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
 
   const [loading, setLoading] = useState(true);
-  const [loadingRooms, setLoadingRooms] = useState(false);
-
   const [error, setError] = useState("");
-  const [roomError, setRoomError] = useState("");
 
   const [searchTerm, setSearchTerm] = useState("");
   const [filterType, setFilterType] = useState("ALL");
@@ -37,25 +31,21 @@ export default function Devices() {
       return;
     }
 
-    if (isFetchingRef.current) {
-      return;
-    }
-
+    if (isFetchingRef.current) return;
     isFetchingRef.current = true;
+
     try {
       if (!silent) {
         setLoading(true);
         setError("");
       }
-
       const apiDevices = await getHomeDevices(currentHomeId);
-      const mappedDevices = mapApiDevices(apiDevices);
-      setDevices(mappedDevices);
+      setDevices(mapApiDevices(apiDevices));
       setError("");
     } catch (err) {
       console.error("[DEVICES] Failed to load devices:", err);
       if (!silent) {
-        setError("ডিভাইসগুলো লোড করা সম্ভব হয়নি। আবার চেষ্টা করুন।");
+        setError("Could not load devices. Please try again.");
       }
     } finally {
       isFetchingRef.current = false;
@@ -70,42 +60,28 @@ export default function Devices() {
       setRooms([]);
       return;
     }
-
     try {
-      setLoadingRooms(true);
-      setRoomError("");
       const data = await getHomeRooms(currentHomeId);
       setRooms(data);
     } catch (err) {
       console.error("[DEVICES] Failed to load rooms:", err);
       setRooms([]);
-      setRoomError("Room information could not be loaded.");
-    } finally {
-      setLoadingRooms(false);
     }
   };
 
   useEffect(() => {
-    if (homeLoading) {
-      return;
-    }
-
+    if (homeLoading) return;
     void loadDevices(false);
     void loadRooms();
 
-    if (!currentHomeId) {
-      return;
-    }
-
+    if (!currentHomeId) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         void loadDevices(true);
       }
     }, POLL_INTERVAL_MS);
 
-    return () => {
-      window.clearInterval(timer);
-    };
+    return () => window.clearInterval(timer);
   }, [currentHomeId, homeLoading]);
 
   const roomMap = useMemo(() => {
@@ -116,13 +92,6 @@ export default function Devices() {
     return map;
   }, [rooms]);
 
-  const getRoomName = (roomId?: string | null) => {
-    if (!roomId) {
-      return "Unassigned";
-    }
-    return roomMap.get(roomId) ?? "Unknown Room";
-  };
-
   const filteredDevices = useMemo(() => {
     return devices.filter((device) => {
       const matchesType =
@@ -130,11 +99,12 @@ export default function Devices() {
         device.device_type?.toUpperCase() === filterType.toUpperCase();
 
       const q = searchTerm.trim().toLowerCase();
+      const roomName = device.room_id ? roomMap.get(device.room_id) ?? "" : "";
       const matchesSearch =
         !q ||
         device.device_name?.toLowerCase().includes(q) ||
         device.device_id?.toLowerCase().includes(q) ||
-        getRoomName(device.room_id).toLowerCase().includes(q);
+        roomName.toLowerCase().includes(q);
 
       return matchesType && matchesSearch;
     });
@@ -142,39 +112,42 @@ export default function Devices() {
 
   if (homeLoading || loading) {
     return (
-      <div className="p-6 text-sm text-white/60">
+      <div className="p-6 text-sm text-slate-400">
         Loading devices...
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="mx-auto max-w-6xl space-y-6 p-5 md:p-7">
+      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
         <div>
-          <h1 className="text-xl font-semibold text-white">Device Management Terminal</h1>
-          <p className="text-xs text-white/50">
-            Live status sync every 5s • State updates after device ACK
+          <h1 className="text-xl font-bold tracking-tight text-white md:text-2xl">
+            Devices {currentHome ? `• ${currentHome.name}` : ""}
+          </h1>
+          <p className="mt-1 text-xs text-slate-400">
+            Control switches, inspect status, and assign rooms.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by name, ID or room..."
-            className="rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-white placeholder-white/40 focus:border-cyan-400 focus:outline-none"
+            placeholder="Search device or room..."
+            className="rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2 text-xs text-white placeholder:text-slate-500 outline-none focus:border-cyan-400"
           />
 
           <select
             value={filterType}
             onChange={(e) => setFilterType(e.target.value)}
-            className="rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none"
+            className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-medium text-white outline-none focus:border-cyan-400"
           >
-            <option value="ALL">All Hardware Types</option>
+            <option value="ALL">All Types</option>
             <option value="PUMP">PUMP</option>
             <option value="SMART_PUMP">SMART_PUMP</option>
+            <option value="SMART_PLUG">SMART_PLUG</option>
             <option value="CAMERA">CAMERA</option>
             <option value="SENSOR">SENSOR</option>
           </select>
@@ -182,28 +155,26 @@ export default function Devices() {
           <button
             type="button"
             onClick={() => void loadDevices(false)}
-            className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-white hover:bg-white/10"
+            className="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
           >
-            Sync Now
+            Sync
           </button>
         </div>
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
+        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-200">
           {error}
         </div>
       )}
 
-      {roomError && !loadingRooms && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-          {roomError}
+      {!currentHomeId ? (
+        <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 p-10 text-center text-xs text-slate-400">
+          Select or create a home from the sidebar to view devices.
         </div>
-      )}
-
-      {filteredDevices.length === 0 ? (
-        <div className="rounded-2xl border border-white/10 bg-black/30 p-8 text-center text-sm text-white/50">
-          No matching devices found.
+      ) : filteredDevices.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 p-10 text-center text-xs text-slate-400">
+          No devices match your current filter.
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -222,6 +193,7 @@ export default function Devices() {
         <DeviceDetailsDrawer
           device={selectedDevice}
           onClose={() => setSelectedDevice(null)}
+          onUpdated={() => void loadDevices(true)}
         />
       )}
     </div>

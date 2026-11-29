@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+﻿import { useState, type FormEvent } from "react";
 import { Outlet, Link, useLocation } from "react-router-dom";
 
 import { useAuthContext } from "../contexts/AuthContext";
@@ -21,9 +21,7 @@ export default function MainLayout() {
   const [createHomeError, setCreateHomeError] = useState("");
 
   const location = useLocation();
-
   const { user, logout } = useAuthContext();
-
   const {
     homes,
     currentHome,
@@ -59,94 +57,86 @@ export default function MainLayout() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-950 font-sans text-white">
+    <div className="flex h-screen overflow-hidden bg-slate-950 font-sans text-slate-100">
       {/* DESKTOP SIDEBAR */}
-      <aside className="hidden w-64 flex-col border-r border-white/10 bg-black/40 backdrop-blur-xl md:flex">
+      <aside className="hidden w-64 flex-col border-r border-slate-800/80 bg-slate-900/70 backdrop-blur-xl md:flex">
         {/* BRAND */}
-        <div className="flex h-20 items-center border-b border-white/10 px-6">
+        <div className="flex h-16 items-center border-b border-slate-800/80 px-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-cyan-500/20 text-lg font-bold text-cyan-400 shadow-[0_0_15px_rgba(6,182,212,0.3)]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-cyan-500/15 text-base font-bold text-cyan-400 ring-1 ring-cyan-400/30">
               ⚡
             </div>
-
             <div>
-              <h1 className="text-base font-extrabold tracking-wide text-white">
+              <h1 className="text-sm font-bold tracking-tight text-white">
                 Human Tech
               </h1>
-
-              <p className="font-mono text-[10px] uppercase tracking-widest text-cyan-400">
-                Smart Engine
+              <p className="text-[10px] font-medium tracking-wider text-cyan-400/80 uppercase">
+                Smart Home AI
               </p>
             </div>
           </div>
         </div>
 
-        {/* HOME SELECTOR */}
-        <div className="border-b border-white/10 p-4">
+        {/* ACTIVE HOME */}
+        <div className="border-b border-slate-800/80 p-4">
           <div className="mb-2 flex items-center justify-between">
-            <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-white/30">
+            <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
               Active Home
-            </p>
-
+            </span>
             <button
               type="button"
               onClick={() => {
                 setShowCreateHome((prev) => !prev);
                 setCreateHomeError("");
               }}
-              className="rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-bold text-cyan-300 transition hover:bg-cyan-500/20"
+              className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-semibold text-cyan-300 transition hover:bg-cyan-500/20"
             >
-              {showCreateHome ? "Cancel" : "+ New"}
+              {showCreateHome ? "Close" : "+ New"}
             </button>
           </div>
 
           {homesLoading ? (
-            <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
-              <p className="animate-pulse text-xs text-cyan-400">
-                Loading homes...
-              </p>
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5 text-xs text-cyan-400">
+              Loading homes...
             </div>
           ) : homes.length === 0 ? (
-            <div className="space-y-2.5 rounded-2xl border border-dashed border-cyan-400/30 bg-cyan-500/5 p-3">
-              <p className="text-xs text-white/60">
-                No homes yet. Create your first home:
+            <form
+              onSubmit={handleCreateHome}
+              className="space-y-2 rounded-xl border border-dashed border-cyan-500/30 bg-cyan-500/5 p-3"
+            >
+              <p className="text-xs text-slate-300">
+                Create your home to get started:
               </p>
-
-              <form onSubmit={handleCreateHome} className="space-y-2">
-                <input
-                  type="text"
-                  value={newHomeName}
-                  onChange={(e) => {
-                    setNewHomeName(e.target.value);
-                    setCreateHomeError("");
-                  }}
-                  placeholder="e.g. Main Home"
-                  disabled={creatingHome}
-                  className="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white outline-none placeholder:text-white/30 focus:border-cyan-400"
-                />
-                <button
-                  type="submit"
-                  disabled={creatingHome || !newHomeName.trim()}
-                  className="w-full rounded-xl bg-cyan-500 px-3 py-2 text-xs font-bold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
-                >
-                  {creatingHome ? "Creating..." : "Create Home"}
-                </button>
-              </form>
-
+              <input
+                type="text"
+                value={newHomeName}
+                onChange={(e) => {
+                  setNewHomeName(e.target.value);
+                  setCreateHomeError("");
+                }}
+                placeholder="e.g. Main Home"
+                disabled={creatingHome}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none placeholder:text-slate-500 focus:border-cyan-400"
+              />
+              <button
+                type="submit"
+                disabled={creatingHome || !newHomeName.trim()}
+                className="w-full rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
+              >
+                {creatingHome ? "Creating..." : "Create Home"}
+              </button>
               {createHomeError && (
-                <p className="text-[11px] text-rose-300">
+                <p className="text-[11px] text-rose-400">
                   {createHomeError}
                 </p>
               )}
-            </div>
+            </form>
           ) : (
             <>
               <select
                 value={currentHomeId ?? ""}
-                onChange={(event) =>
-                  switchHome(event.target.value)
-                }
-                className="w-full cursor-pointer rounded-2xl border border-cyan-400/20 bg-slate-900 px-3 py-3 text-xs font-bold text-white outline-none transition focus:border-cyan-400/50"
+                onChange={(event) => switchHome(event.target.value)}
+                className="w-full cursor-pointer rounded-xl border border-slate-700/80 bg-slate-950 px-3 py-2 text-xs font-semibold text-white outline-none transition focus:border-cyan-400"
               >
                 {homes.map((home) => (
                   <option
@@ -162,7 +152,7 @@ export default function MainLayout() {
               {showCreateHome && (
                 <form
                   onSubmit={handleCreateHome}
-                  className="mt-2.5 space-y-2 rounded-2xl border border-white/10 bg-white/5 p-2.5"
+                  className="mt-2 space-y-2 rounded-xl border border-slate-800 bg-slate-950/80 p-2.5"
                 >
                   <input
                     type="text"
@@ -173,17 +163,17 @@ export default function MainLayout() {
                     }}
                     placeholder="New home name..."
                     disabled={creatingHome}
-                    className="w-full rounded-xl border border-white/15 bg-slate-900 px-2.5 py-2 text-xs text-white outline-none placeholder:text-white/30 focus:border-cyan-400"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none placeholder:text-slate-500 focus:border-cyan-400"
                   />
                   <button
                     type="submit"
                     disabled={creatingHome || !newHomeName.trim()}
-                    className="w-full rounded-xl bg-cyan-500 px-3 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
+                    className="w-full rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
                   >
                     {creatingHome ? "Creating..." : "Save Home"}
                   </button>
                   {createHomeError && (
-                    <p className="text-[11px] text-rose-300">
+                    <p className="text-[11px] text-rose-400">
                       {createHomeError}
                     </p>
                   )}
@@ -193,55 +183,50 @@ export default function MainLayout() {
           )}
 
           {currentHome && (
-            <p className="mt-2 truncate font-mono text-[8px] text-white/20">
-              {currentHome.id}
+            <p className="mt-1.5 truncate font-mono text-[10px] text-slate-500">
+              {currentHome.name}
             </p>
           )}
         </div>
 
         {/* NAVIGATION */}
-        <nav className="flex-1 space-y-1.5 overflow-y-auto p-4">
+        <nav className="flex-1 space-y-1 overflow-y-auto p-3">
           {navigationItems.map((item) => {
-            const isActive =
-              location.pathname === item.path;
-
+            const isActive = location.pathname === item.path;
             return (
               <Link
                 key={item.name}
                 to={item.path}
-                className={`flex items-center gap-3.5 rounded-2xl px-4 py-3 text-sm font-semibold transition-all ${
+                className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
                   isActive
-                    ? "border border-cyan-500/30 bg-cyan-500/20 text-cyan-400 shadow-[0_0_15px_rgba(6,182,212,0.15)]"
-                    : "text-white/60 hover:bg-white/5 hover:text-white"
+                    ? "bg-cyan-500/15 text-cyan-300 ring-1 ring-cyan-500/30"
+                    : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-100"
                 }`}
               >
-                <span className="w-5 text-center text-lg">
+                <span className="w-5 text-center text-base">
                   {item.icon}
                 </span>
-
-                {item.name}
+                <span>{item.name}</span>
               </Link>
             );
           })}
         </nav>
 
         {/* USER PROFILE */}
-        <div className="border-t border-white/10 p-4">
-          <div className="rounded-2xl border border-white/5 bg-white/5 p-3">
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-cyan-500 to-blue-500 text-sm font-bold text-black">
+        <div className="border-t border-slate-800/80 p-3">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-cyan-500/20 text-xs font-bold text-cyan-300">
                 {(user?.name || user?.email || "U")
                   .charAt(0)
                   .toUpperCase()}
               </div>
-
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-bold text-white">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-white">
                   {user?.name || user?.email || "User"}
                 </p>
-
-                <p className="truncate font-mono text-[10px] text-emerald-400">
-                  ● System Online
+                <p className="text-[10px] text-emerald-400">
+                  ● Online
                 </p>
               </div>
             </div>
@@ -249,7 +234,7 @@ export default function MainLayout() {
             <button
               type="button"
               onClick={logout}
-              className="mt-3 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-white/50 transition hover:bg-rose-500/10 hover:text-rose-300"
+              className="rounded-lg border border-slate-700/80 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-300"
             >
               Logout
             </button>
@@ -260,25 +245,23 @@ export default function MainLayout() {
       {/* MAIN AREA */}
       <div className="flex h-full flex-1 flex-col overflow-hidden">
         {/* MOBILE HEADER */}
-        <header className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 bg-black/40 px-6 backdrop-blur-xl md:hidden">
-          <div>
-            <span className="font-bold text-cyan-400">
-              ⚡ Human Tech
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-800/80 bg-slate-900/80 px-4 backdrop-blur-xl md:hidden">
+          <div className="flex items-center gap-2">
+            <span className="text-base text-cyan-400">⚡</span>
+            <span className="text-sm font-bold text-white">
+              Human Tech
             </span>
-
             {currentHome && (
-              <p className="mt-0.5 max-w-[180px] truncate text-[9px] text-white/40">
+              <span className="max-w-[130px] truncate rounded-md bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300">
                 {currentHome.name}
-              </p>
+              </span>
             )}
           </div>
 
           <button
             type="button"
-            onClick={() =>
-              setMobileMenuOpen((open) => !open)
-            }
-            className="rounded-xl border border-white/10 bg-white/5 p-2 text-white/80"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+            className="rounded-lg border border-slate-700 bg-slate-800/60 px-2.5 py-1 text-xs text-slate-200"
             aria-label="Toggle navigation menu"
           >
             {mobileMenuOpen ? "✕" : "☰"}
@@ -287,27 +270,19 @@ export default function MainLayout() {
 
         {/* MOBILE MENU */}
         {mobileMenuOpen && (
-          <div className="absolute inset-x-0 top-16 z-50 space-y-3 border-b border-white/10 bg-slate-950/95 p-4 backdrop-blur-2xl md:hidden">
-            {/* MOBILE HOME SELECTOR */}
+          <div className="absolute inset-x-0 top-14 z-50 space-y-2 border-b border-slate-800 bg-slate-950/95 p-4 backdrop-blur-2xl md:hidden">
             {homes.length > 0 && (
-              <div className="border-b border-white/10 pb-3">
-                <p className="mb-2 text-[9px] font-bold uppercase tracking-widest text-white/30">
+              <div className="pb-2">
+                <label className="mb-1 block text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
                   Active Home
-                </p>
-
+                </label>
                 <select
                   value={currentHomeId ?? ""}
-                  onChange={(event) =>
-                    switchHome(event.target.value)
-                  }
-                  className="w-full rounded-xl border border-cyan-400/20 bg-slate-900 px-3 py-3 text-xs font-bold text-white outline-none"
+                  onChange={(event) => switchHome(event.target.value)}
+                  className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-white outline-none"
                 >
                   {homes.map((home) => (
-                    <option
-                      key={home.id}
-                      value={home.id}
-                      className="bg-slate-900 text-white"
-                    >
+                    <option key={home.id} value={home.id}>
                       {home.name}
                     </option>
                   ))}
@@ -315,29 +290,26 @@ export default function MainLayout() {
               </div>
             )}
 
-            {/* MOBILE NAVIGATION */}
             {navigationItems.map((item) => (
               <Link
                 key={item.name}
                 to={item.path}
-                onClick={() =>
-                  setMobileMenuOpen(false)
-                }
-                className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold ${
+                onClick={() => setMobileMenuOpen(false)}
+                className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium ${
                   location.pathname === item.path
-                    ? "bg-cyan-500/20 text-cyan-400"
-                    : "text-white/80 hover:bg-white/10"
+                    ? "bg-cyan-500/15 text-cyan-300"
+                    : "text-slate-300 hover:bg-slate-800/60"
                 }`}
               >
                 <span>{item.icon}</span>
-                {item.name}
+                <span>{item.name}</span>
               </Link>
             ))}
 
             <button
               type="button"
               onClick={logout}
-              className="w-full rounded-xl border border-rose-500/10 bg-rose-500/5 px-4 py-3 text-left text-sm font-semibold text-rose-300"
+              className="mt-2 w-full rounded-xl border border-rose-500/20 bg-rose-500/10 px-3.5 py-2.5 text-left text-sm font-medium text-rose-300"
             >
               Logout
             </button>
