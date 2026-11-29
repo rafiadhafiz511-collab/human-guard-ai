@@ -1,6 +1,6 @@
 ﻿import { useState } from "react";
 import { NavLink } from "react-router-dom";
-import { useTheme, THEMES } from "../contexts/ThemeContext";
+import { useTheme, THEMES, type Theme } from "../contexts/ThemeContext";
 
 export default function Sidebar() {
   const { theme, setTheme } = useTheme();
@@ -137,7 +137,7 @@ export default function Sidebar() {
           >
             {
               THEMES.find(
-                (t: { id: string; name?: string }) => t.id === theme
+                (t) => t.id === theme
               )?.name
             }{" "}
             ▾
@@ -161,12 +161,12 @@ export default function Sidebar() {
             </p>
 
             <div className="space-y-1">
-              {THEMES.map((t: { id: string; name: string; icon?: string; bgPreview?: string }) => (
+              {THEMES.map((t) => (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => {
-                    setTheme(t.id);
+                    setTheme(t.id as Theme);
                     setShowThemePicker(false);
                   }}
                   style={{
