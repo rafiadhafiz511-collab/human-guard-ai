@@ -8,6 +8,7 @@ const navigationItems = [
   { name: "Dashboard", path: "/", icon: "⌂" },
   { name: "Devices", path: "/devices", icon: "▣" },
   { name: "Rooms", path: "/rooms", icon: "▤" },
+  { name: "Schedules", path: "/schedules", icon: "⏰" },
   { name: "Analytics", path: "/analytics", icon: "▥" },
   { name: "Activity", path: "/activity", icon: "◷" },
   { name: "Settings", path: "/settings", icon: "⚙" },
@@ -290,21 +291,24 @@ export default function MainLayout() {
               </div>
             )}
 
-            {navigationItems.map((item) => (
-              <Link
-                key={item.name}
-                to={item.path}
-                onClick={() => setMobileMenuOpen(false)}
-                className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium ${
-                  location.pathname === item.path
-                    ? "bg-cyan-500/15 text-cyan-300"
-                    : "text-slate-300 hover:bg-slate-800/60"
-                }`}
-              >
-                <span>{item.icon}</span>
-                <span>{item.name}</span>
-              </Link>
-            ))}
+            {navigationItems.map((item) => {
+              const isActive = location.pathname === item.path;
+              return (
+                <Link
+                  key={item.name}
+                  to={item.path}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium ${
+                    isActive
+                      ? "bg-cyan-500/15 text-cyan-300"
+                      : "text-slate-300 hover:bg-slate-800/60"
+                  }`}
+                >
+                  <span>{item.icon}</span>
+                  <span>{item.name}</span>
+                </Link>
+              );
+            })}
 
             <button
               type="button"
