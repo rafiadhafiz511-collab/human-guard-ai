@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 import { useHomeContext } from "../contexts/HomeContext";
 
 import {
@@ -56,7 +56,7 @@ export default function Rooms() {
       setRooms(data);
     } catch (err) {
       console.error("[ROOMS] Failed to load rooms:", err);
-      setError("Server থেকে রুম লোড করা সম্ভব হয়নি।");
+      setError("Server à¦¥à§‡à¦•à§‡ à¦°à§à¦® à¦²à§‹à¦¡ à¦•à¦°à¦¾ à¦¸à¦®à§à¦­à¦¬ à¦¹à§Ÿà¦¨à¦¿à¥¤");
     } finally {
       setLoading(false);
     }
@@ -82,12 +82,12 @@ export default function Rooms() {
     const name = newRoomName.trim();
 
     if (!name) {
-      setActionError("রুমের নাম প্রদান করা আবশ্যক।");
+      setActionError("à¦°à§à¦®à§‡à¦° à¦¨à¦¾à¦® à¦ªà§à¦°à¦¦à¦¾à¦¨ à¦•à¦°à¦¾ à¦†à¦¬à¦¶à§à¦¯à¦•à¥¤");
       return;
     }
 
     if (!currentHomeId) {
-      setActionError("কোনো হোম সিলেক্ট করা নেই।");
+      setActionError("à¦•à§‹à¦¨à§‹ à¦¹à§‹à¦® à¦¸à¦¿à¦²à§‡à¦•à§à¦Ÿ à¦•à¦°à¦¾ à¦¨à§‡à¦‡à¥¤");
       return;
     }
 
@@ -106,7 +106,7 @@ export default function Rooms() {
       setNewRoomName("");
     } catch (err) {
       console.error("[ROOMS] Failed to create room:", err);
-      setActionError("নতুন রুম তৈরি করা সম্ভব হয়নি।");
+      setActionError("à¦¨à¦¤à§à¦¨ à¦°à§à¦® à¦¤à§ˆà¦°à¦¿ à¦•à¦°à¦¾ à¦¸à¦®à§à¦­à¦¬ à¦¹à§Ÿà¦¨à¦¿à¥¤");
     } finally {
       setCreating(false);
     }
@@ -139,12 +139,12 @@ export default function Rooms() {
     const name = editingName.trim();
 
     if (!name) {
-      setActionError("রুমের নাম প্রদান করা আবশ্যক।");
+      setActionError("à¦°à§à¦®à§‡à¦° à¦¨à¦¾à¦® à¦ªà§à¦°à¦¦à¦¾à¦¨ à¦•à¦°à¦¾ à¦†à¦¬à¦¶à§à¦¯à¦•à¥¤");
       return;
     }
 
     if (!currentHomeId) {
-      setActionError("কোনো হোম সিলেক্ট করা নেই।");
+      setActionError("à¦•à§‹à¦¨à§‹ à¦¹à§‹à¦® à¦¸à¦¿à¦²à§‡à¦•à§à¦Ÿ à¦•à¦°à¦¾ à¦¨à§‡à¦‡à¥¤");
       return;
     }
 
@@ -162,7 +162,7 @@ export default function Rooms() {
       cancelEditing();
     } catch (err) {
       console.error("[ROOMS] Failed to update room:", err);
-      setActionError("রুমের নাম পরিবর্তন করা সম্ভব হয়নি।");
+      setActionError("à¦°à§à¦®à§‡à¦° à¦¨à¦¾à¦® à¦ªà¦°à¦¿à¦¬à¦°à§à¦¤à¦¨ à¦•à¦°à¦¾ à¦¸à¦®à§à¦­à¦¬ à¦¹à§Ÿà¦¨à¦¿à¥¤");
     }
   };
 
@@ -172,11 +172,11 @@ export default function Rooms() {
 
   const handleDeleteRoom = async (room: Room) => {
     if (!currentHomeId) {
-      setActionError("কোনো হোম সিলেক্ট করা নেই।");
+      setActionError("à¦•à§‹à¦¨à§‹ à¦¹à§‹à¦® à¦¸à¦¿à¦²à§‡à¦•à§à¦Ÿ à¦•à¦°à¦¾ à¦¨à§‡à¦‡à¥¤");
       return;
     }
 
-    const confirmed = window.confirm(`আপনি কি নিশ্চিত যে "${room.name}" রুমটি মুছে ফেলতে চান?`);
+    const confirmed = window.confirm(`à¦†à¦ªà¦¨à¦¿ à¦•à¦¿ à¦¨à¦¿à¦¶à§à¦šà¦¿à¦¤ à¦¯à§‡ "${room.name}" à¦°à§à¦®à¦Ÿà¦¿ à¦®à§à¦›à§‡ à¦«à§‡à¦²à¦¤à§‡ à¦šà¦¾à¦¨?`);
 
     if (!confirmed) {
       return;
@@ -200,7 +200,7 @@ export default function Rooms() {
       }
     } catch (err) {
       console.error("[ROOMS] Failed to delete room:", err);
-      setActionError("রুমটি মুছে ফেলা সম্ভব হয়নি। নিশ্চিত করুন রুমে কোনো ডিভাইস যুক্ত নেই।");
+      setActionError("à¦°à§à¦®à¦Ÿà¦¿ à¦®à§à¦›à§‡ à¦«à§‡à¦²à¦¾ à¦¸à¦®à§à¦­à¦¬ à¦¹à§Ÿà¦¨à¦¿à¥¤ à¦¨à¦¿à¦¶à§à¦šà¦¿à¦¤ à¦•à¦°à§à¦¨ à¦°à§à¦®à§‡ à¦•à§‹à¦¨à§‹ à¦¡à¦¿à¦­à¦¾à¦‡à¦¸ à¦¯à§à¦•à§à¦¤ à¦¨à§‡à¦‡à¥¤");
     }
   };
 
@@ -221,7 +221,7 @@ export default function Rooms() {
     }
 
     if (!currentHomeId) {
-      setActionError("কোনো হোম সিলেক্ট করা নেই।");
+      setActionError("à¦•à§‹à¦¨à§‹ à¦¹à§‹à¦® à¦¸à¦¿à¦²à§‡à¦•à§à¦Ÿ à¦•à¦°à¦¾ à¦¨à§‡à¦‡à¥¤");
       return;
     }
 
@@ -241,7 +241,7 @@ export default function Rooms() {
       }));
     } catch (err) {
       console.error("[ROOMS] Failed to load room devices:", err);
-      setActionError("রুমের ডিভাইসসমূহ লোড করা সম্ভব হয়নি।");
+      setActionError("à¦°à§à¦®à§‡à¦° à¦¡à¦¿à¦­à¦¾à¦‡à¦¸à¦¸à¦®à§‚à¦¹ à¦²à§‹à¦¡ à¦•à¦°à¦¾ à¦¸à¦®à§à¦­à¦¬ à¦¹à§Ÿà¦¨à¦¿à¥¤");
     } finally {
       setLoadingDevices((current) => ({
         ...current,
@@ -271,12 +271,12 @@ export default function Rooms() {
     return (
       <div className="p-6 md:p-8">
         <div className="rounded-3xl border border-dashed border-white/10 bg-black/20 p-12 text-center">
-          <div className="text-4xl">🏡</div>
+          <div className="text-4xl">ðŸ¡</div>
           <h2 className="mt-4 text-lg font-bold text-white">
-            কোনো হোম নির্বাচিত নেই
+            à¦•à§‹à¦¨à§‹ à¦¹à§‹à¦® à¦¨à¦¿à¦°à§à¦¬à¦¾à¦šà¦¿à¦¤ à¦¨à§‡à¦‡
           </h2>
           <p className="mt-2 text-xs text-white/40">
-            রুম ও ডিভাইস দেখতে অনুগ্রহ করে একটি হোম নির্বাচন করুন।
+            à¦°à§à¦® à¦“ à¦¡à¦¿à¦­à¦¾à¦‡à¦¸ à¦¦à§‡à¦–à¦¤à§‡ à¦…à¦¨à§à¦—à§à¦°à¦¹ à¦•à¦°à§‡ à¦à¦•à¦Ÿà¦¿ à¦¹à§‹à¦® à¦¨à¦¿à¦°à§à¦¬à¦¾à¦šà¦¨ à¦•à¦°à§à¦¨à¥¤
           </p>
         </div>
       </div>
@@ -293,7 +293,7 @@ export default function Rooms() {
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-cyan-400">
-            Home Infrastructure {currentHome ? `• ${currentHome.name}` : ""}
+            Home Infrastructure {currentHome ? `â€¢ ${currentHome.name}` : ""}
           </p>
 
           <h1 className="mt-2 text-3xl font-black tracking-wide text-white">
@@ -338,7 +338,7 @@ export default function Rooms() {
                 void handleCreateRoom();
               }
             }}
-            placeholder="উদাহরণ: Living Room"
+            placeholder="à¦‰à¦¦à¦¾à¦¹à¦°à¦£: Living Room"
             className="flex-1 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white placeholder-white/30 outline-none transition focus:border-cyan-400/50"
           />
 
@@ -387,7 +387,7 @@ export default function Rooms() {
       {/* EMPTY */}
       {!loading && !homeLoading && !error && rooms.length === 0 && (
         <div className="rounded-3xl border border-dashed border-white/10 bg-black/20 p-12 text-center">
-          <div className="text-4xl">🏠</div>
+          <div className="text-4xl">ðŸ </div>
 
           <h2 className="mt-4 text-lg font-bold text-white">
             No Rooms Yet
@@ -419,7 +419,7 @@ export default function Rooms() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-3">
                         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-cyan-400/20 bg-cyan-400/10 text-xl">
-                          🏠
+                          ðŸ 
                         </div>
 
                         {isEditing ? (
@@ -514,7 +514,7 @@ export default function Rooms() {
                       </p>
                     ) : devices.length === 0 ? (
                       <div className="py-6 text-center">
-                        <div className="text-3xl">🔌</div>
+                        <div className="text-3xl">ðŸ”Œ</div>
                         <p className="mt-3 text-xs font-bold text-white/60">
                           No devices assigned
                         </p>
@@ -565,7 +565,7 @@ export default function Rooms() {
       {/* SUMMARY */}
       {!loading && !homeLoading && rooms.length > 0 && (
         <div className="border-t border-white/5 pt-5 text-[10px] uppercase tracking-widest text-white/30">
-          {rooms.length} room{rooms.length !== 1 ? "s" : ""} • {totalDevices} loaded device
+          {rooms.length} room{rooms.length !== 1 ? "s" : ""} â€¢ {totalDevices} loaded device
           {totalDevices !== 1 ? "s" : ""}
         </div>
       )}
