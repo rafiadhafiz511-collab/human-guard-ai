@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useTheme, THEMES } from "../contexts/ThemeContext";
 
@@ -20,9 +20,21 @@ export default function Sidebar() {
       end: false,
     },
     {
+      to: "/rooms",
+      label: "Rooms",
+      icon: "🛋️",
+      end: false,
+    },
+    {
       to: "/schedules",
       label: "Schedules",
       icon: "⏰",
+      end: false,
+    },
+    {
+      to: "/analytics",
+      label: "Analytics",
+      icon: "📈",
       end: false,
     },
     {
@@ -125,10 +137,10 @@ export default function Sidebar() {
           >
             {
               THEMES.find(
-                (t: any) => t.id === theme
+                (t: { id: string; name?: string }) => t.id === theme
               )?.name
             }{" "}
-            ▼
+            ▾
           </span>
         </button>
 
@@ -149,7 +161,7 @@ export default function Sidebar() {
             </p>
 
             <div className="space-y-1">
-              {THEMES.map((t: any) => (
+              {THEMES.map((t: { id: string; name: string; icon?: string; bgPreview?: string }) => (
                 <button
                   key={t.id}
                   type="button"
@@ -175,7 +187,7 @@ export default function Sidebar() {
                   </span>
 
                   <span
-                    className={`h-3 w-3 rounded-full border ${t.bgPreview}`}
+                    className={`h-3 w-3 rounded-full border ${t.bgPreview ?? ""}`}
                   />
                 </button>
               ))}
