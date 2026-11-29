@@ -48,28 +48,39 @@ export default function Schedules() {
       setLoading(true);
       setError("");
 
-      const [scheduleList, deviceList] = await Promise.all([
-        getSchedules(),
-        currentHomeId ? getHomeDevices(currentHomeId) : getDevices(),
-      ]);
+      // Load devices first so dropdown always has available devices even if schedules fails
+      const deviceList = currentHomeId
+        ? await getHomeDevices(currentHomeId)
+        : await getDevices();
 
-      setSchedules(scheduleList);
       setDevices(deviceList);
-
       if (deviceList.length > 0 && !selectedDeviceId) {
         setSelectedDeviceId(deviceList[0].device_id);
       }
-    } catch (err: any) {
-      console.error("[SCHEDULES] Failed to load schedules/devices:", err);
-      const detail =
-        err?.response?.data?.detail ||
-        err?.message ||
-        "Failed to load schedules from server.";
-      setError(
-        typeof detail === "string"
-          ? detail
-          : "Failed to load schedules from server."
-      );
+
+      try {
+        const scheduleList = await getSchedules();
+        setSchedules(scheduleList);
+      } catch (schedErr: any) {
+        console.error("[SCHEDULES] Failed to load schedules:", schedErr);
+        const fullUrl =
+          schedErr?.config?.baseURL && schedErr?.config?.url
+            ? `${schedErr.config.baseURL}${schedErr.config.url}`
+            : schedErr?.config?.url || "";
+        const detail =
+          schedErr?.response?.data?.detail ||
+          schedErr?.message ||
+          "Failed to load schedules from server.";
+        setError(
+          fullUrl
+            ? `${detail} (${fullUrl})`
+            : typeof detail === "string"
+              ? detail
+              : "Failed to load schedules from server."
+        );
+      }
+    } catch (devErr) {
+      console.error("[SCHEDULES] Failed to load devices:", devErr);
     } finally {
       setLoading(false);
     }
