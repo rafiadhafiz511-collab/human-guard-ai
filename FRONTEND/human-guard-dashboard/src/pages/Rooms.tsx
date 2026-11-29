@@ -133,11 +133,14 @@ export default function Rooms() {
     }
 
     setExpandedRoomId(roomId);
-    if (roomDevices[roomId]) return;
+    if (!currentHomeId || roomDevices[roomId]) return;
 
     try {
       setLoadingDevices((prev) => ({ ...prev, [roomId]: true }));
-      const devices = await getRoomDevices(roomId);
+      const response = await getRoomDevices(currentHomeId, roomId);
+      const devices = Array.isArray(response)
+        ? response
+        : response?.devices ?? [];
       setRoomDevices((prev) => ({ ...prev, [roomId]: devices }));
     } catch (err) {
       console.error("[ROOMS] Failed to load room devices:", err);
@@ -158,7 +161,6 @@ export default function Rooms() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-5 md:p-7">
-      {/* HEADER */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <p className="text-[11px] font-semibold tracking-wider text-cyan-400 uppercase">
@@ -180,7 +182,6 @@ export default function Rooms() {
         </div>
       </div>
 
-      {/* CREATE NEW ROOM */}
       <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-5">
         <h2 className="text-sm font-bold text-white">Create New Room</h2>
         <p className="mt-0.5 text-xs text-slate-400">
@@ -219,7 +220,6 @@ export default function Rooms() {
         </div>
       )}
 
-      {/* ROOM LIST */}
       {!currentHomeId ? (
         <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 p-10 text-center text-xs text-slate-400">
           Select or create a home from the sidebar to manage rooms.
