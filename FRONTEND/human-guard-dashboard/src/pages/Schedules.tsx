@@ -1,278 +1,441 @@
-import { useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
+import { useHomeContext } from "../contexts/HomeContext";
+import { getDevices, getHomeDevices } from "../api/devices";
+import {
+  createSchedule,
+  deleteSchedule,
+  getSchedules,
+  toggleSchedule,
+  type RepeatValue,
+  type Schedule,
+} from "../api/schedules";
+import type { Device } from "../types";
 
-type Schedule = {
-  id: string;
-  name: string;
-  device: string;
-  time: string;
-  days: string[];
-  action: "TURN_ON" | "TURN_OFF";
-  enabled: boolean;
-};
-
-const initialSchedules: Schedule[] = [
-  {
-    id: "SCH-001",
-    name: "Morning Irrigation",
-    device: "Main Water Pump",
-    time: "06:00 AM",
-    days: ["Mon", "Wed", "Fri"],
-    action: "TURN_ON",
-    enabled: true,
-  },
-  {
-    id: "SCH-002",
-    name: "Night Security Light",
-    device: "Living Room Light",
-    time: "06:30 PM",
-    days: ["Everyday"],
-    action: "TURN_ON",
-    enabled: true,
-  },
-];
+function formatDisplayTime(rawTime: string): string {
+  const parts = rawTime.split(":");
+  if (parts.length < 2) return rawTime;
+  const hourNum = parseInt(parts[0], 10);
+  const minuteStr = parts[1].padStart(2, "0");
+  if (Number.isNaN(hourNum)) return rawTime;
+  const period = hourNum >= 12 ? "PM" : "AM";
+  const displayHour = hourNum % 12 || 12;
+  return `${String(displayHour).padStart(2, "0")}:${minuteStr} ${period}`;
+}
 
 export default function Schedules() {
-  const [schedules, setSchedules] = useState<Schedule[]>(initialSchedules);
+  const { currentHomeId, currentHome } = useHomeContext();
+
+  const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   // Form State
   const [name, setName] = useState("");
-  const [device, setDevice] = useState("Main Water Pump");
+  const [selectedDeviceId, setSelectedDeviceId] = useState("");
   const [time, setTime] = useState("08:00");
-  const [action, setAction] = useState<"TURN_ON" | "TURN_OFF">("TURN_ON");
-  const [enabled, setEnabled] = useState(true);
+  const [repeat, setRepeat] = useState<RepeatValue>("DAILY");
+  const [action, setAction] = useState<"ON" | "OFF">("ON");
+  const [active, setActive] = useState(true);
 
-  // Toggle Schedule Status
-  const toggleSchedule = (id: string) => {
-    setSchedules((prev) =>
-      prev.map((s) => (s.id === id ? { ...s, enabled: !s.enabled } : s))
-    );
+  const loadData = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const [scheduleList, deviceList] = await Promise.all([
+        getSchedules(),
+        currentHomeId ? getHomeDevices(currentHomeId) : getDevices(),
+      ]);
+
+      setSchedules(scheduleList);
+      setDevices(deviceList);
+
+      if (deviceList.length > 0 && !selectedDeviceId) {
+        setSelectedDeviceId(deviceList[0].id);
+      }
+    } catch (err) {
+      console.error("[SCHEDULES] Failed to load schedules/devices:", err);
+      setError("Failed to load schedules from server.");
+    } finally {
+      setLoading(false);
+    }
   };
 
-  // Delete Schedule Handler
-  const handleDeleteSchedule = (id: string) => {
-    setSchedules((prev) => prev.filter((s) => s.id !== id));
+  useEffect(() => {
+    void loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentHomeId]);
+
+  const deviceMap = useMemo(() => {
+    const map = new Map<string, Device>();
+    for (const d of devices) {
+      map.set(d.id, d);
+      map.set(d.device_id, d);
+    }
+    return map;
+  }, [devices]);
+
+  const openModal = () => {
+    setActionError("");
+    if (devices.length > 0 && !selectedDeviceId) {
+      setSelectedDeviceId(devices[0].id);
+    }
+    setIsModalOpen(true);
   };
 
-  // Create New Schedule Handler
-  const handleCreateSchedule = (e: React.FormEvent) => {
+  const handleToggleSchedule = async (item: Schedule) => {
+    try {
+      setActionError("");
+      setBusyId(item.id);
+      const updated = await toggleSchedule(item.id);
+      setSchedules((prev) =>
+        prev.map((s) =>
+          s.id === item.id ? { ...s, ...updated, active: updated.active ?? !s.active } : s
+        )
+      );
+    } catch (err) {
+      console.error("[SCHEDULES] Toggle failed:", err);
+      setActionError("Failed to update schedule status.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteSchedule = async (id: string) => {
+    try {
+      setActionError("");
+      setBusyId(id);
+      await deleteSchedule(id);
+      setSchedules((prev) => prev.filter((s) => s.id !== id));
+    } catch (err) {
+      console.error("[SCHEDULES] Delete failed:", err);
+      setActionError("Failed to delete schedule.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCreateSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name) return;
+    const cleanName = name.trim();
+    if (!cleanName || !selectedDeviceId) {
+      setActionError("Schedule name and target device are required.");
+      return;
+    }
 
-    // Convert 24h time format to 12h string for display
-    const [hours, minutes] = time.split(":");
-    const hourNum = parseInt(hours, 10);
-    const period = hourNum >= 12 ? "PM" : "AM";
-    const formattedHour = hourNum % 12 || 12;
-    const formattedTime = `${formattedHour}:${minutes} ${period}`;
+    try {
+      setSubmitting(true);
+      setActionError("");
+      const created = await createSchedule({
+        name: cleanName,
+        device_id: selectedDeviceId,
+        action,
+        time,
+        repeat,
+        active,
+      });
 
-    const newSchedule: Schedule = {
-      id: `SCH-00${schedules.length + 1}`,
-      name,
-      device,
-      time: formattedTime,
-      days: ["Everyday"],
-      action,
-      enabled,
-    };
-
-    setSchedules([newSchedule, ...schedules]);
-    setName("");
-    setEnabled(true);
-    setIsModalOpen(false);
+      setSchedules((prev) => [created, ...prev]);
+      setName("");
+      setTime("08:00");
+      setRepeat("DAILY");
+      setAction("ON");
+      setActive(true);
+      setIsModalOpen(false);
+    } catch (err) {
+      console.error("[SCHEDULES] Create failed:", err);
+      setActionError("Failed to create schedule. Check backend API.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
-    <div className="flex-1 space-y-8 p-6 md:p-8">
+    <div className="mx-auto max-w-6xl space-y-6 p-5 md:p-7">
       {/* HEADER */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-black text-white tracking-wide">
-            Automations & Schedules
+          <p className="text-[11px] font-semibold tracking-wider text-cyan-400 uppercase">
+            Automation • {currentHome?.name ?? "All Devices"}
+          </p>
+          <h1 className="mt-1 text-xl font-bold tracking-tight text-white md:text-2xl">
+            Schedules
           </h1>
-          <p className="mt-1 text-xs text-white/50">
-            Configure automated hardware triggers and routine schedules
+          <p className="mt-1 text-xs text-slate-400">
+            Configure time-based device power routines and automated triggers.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setIsModalOpen(true)}
-          className="rounded-2xl bg-cyan-500 px-5 py-2.5 text-xs font-bold text-black transition hover:bg-cyan-400 active:scale-95 shadow-[0_0_20px_rgba(6,182,212,0.3)]"
-        >
-          + Create New Schedule
-        </button>
-      </div>
 
-      {/* SCHEDULES GRID */}
-      {schedules.length === 0 ? (
-        <div className="rounded-3xl border border-white/10 bg-black/40 p-12 text-center backdrop-blur-xl">
-          <p className="text-sm font-semibold text-white/50">
-            No automated schedules set up yet.
-          </p>
+        <div className="flex items-center gap-3">
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/70 px-4 py-2 text-right">
+            <p className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+              Active
+            </p>
+            <p className="text-lg font-bold text-cyan-300">
+              {schedules.filter((s) => s.active).length} / {schedules.length}
+            </p>
+          </div>
+
           <button
             type="button"
-            onClick={() => setIsModalOpen(true)}
-            className="mt-4 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-2 text-xs font-bold text-cyan-400 hover:bg-cyan-500/20"
+            onClick={openModal}
+            className="rounded-xl bg-cyan-500 px-4 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-cyan-400 active:scale-95"
           >
-            Create Your First Schedule
+            + New Schedule
           </button>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {schedules.map((item) => (
-            <div
-              key={item.id}
-              className={`group relative overflow-hidden rounded-3xl border p-6 backdrop-blur-xl transition ${
-                item.enabled
-                  ? "border-cyan-500/30 bg-black/50 shadow-[0_0_15px_rgba(6,182,212,0.05)]"
-                  : "border-white/10 bg-black/20 opacity-60"
-              }`}
-            >
-              {/* CARD TOP BAR */}
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-[10px] font-bold text-cyan-400 uppercase tracking-widest">
-                  {item.id}
-                </span>
+      </div>
 
-                <div className="flex items-center gap-3">
-                  {/* DELETE BUTTON */}
-                  <button
-                    type="button"
-                    title="Delete Schedule"
-                    onClick={() => handleDeleteSchedule(item.id)}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-500/10 text-xs font-bold text-rose-400 opacity-80 transition hover:bg-rose-500/20 hover:opacity-100"
-                  >
-                    🗑️
-                  </button>
-
-                  {/* TOGGLE SWITCH */}
-                  <button
-                    type="button"
-                    onClick={() => toggleSchedule(item.id)}
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                      item.enabled ? "bg-cyan-500" : "bg-white/10"
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                        item.enabled ? "translate-x-6" : "translate-x-1"
-                      }`}
-                    />
-                  </button>
-                </div>
-              </div>
-
-              {/* CARD DETAILS */}
-              <h3 className="mt-3 text-lg font-bold text-white">{item.name}</h3>
-              <p className="text-xs text-white/50 mt-1">Target: {item.device}</p>
-
-              {/* EXECUTION DETAILS */}
-              <div className="mt-6 flex items-baseline justify-between border-t border-white/10 pt-4">
-                <div>
-                  <div className="text-2xl font-black text-white font-mono">
-                    {item.time}
-                  </div>
-                  <div className="text-[10px] text-white/40 font-semibold mt-0.5">
-                    {item.days.join(", ")}
-                  </div>
-                </div>
-                <span
-                  className={`rounded-xl px-3 py-1 text-[10px] font-bold ${
-                    item.action === "TURN_ON"
-                      ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
-                      : "bg-rose-500/20 text-rose-400 border border-rose-500/30"
-                  }`}
-                >
-                  {item.action === "TURN_ON" ? "POWER ON" : "POWER OFF"}
-                </span>
-              </div>
-            </div>
-          ))}
+      {error && (
+        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-200">
+          {error}
         </div>
       )}
 
-      {/* CREATE NEW SCHEDULE MODAL */}
+      {actionError && !isModalOpen && (
+        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-200">
+          {actionError}
+        </div>
+      )}
+
+      {/* SCHEDULES LIST */}
+      {loading ? (
+        <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-10 text-center text-xs text-slate-400">
+          Loading schedules...
+        </div>
+      ) : schedules.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 p-12 text-center">
+          <p className="text-sm font-semibold text-slate-300">
+            No schedules configured yet.
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Create a routine to turn devices ON or OFF at a specific time.
+          </p>
+          <button
+            type="button"
+            onClick={openModal}
+            className="mt-4 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-2 text-xs font-bold text-cyan-400 hover:bg-cyan-500/20"
+          >
+            Create Schedule
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {schedules.map((item) => {
+            const matchedDevice = deviceMap.get(item.device_id);
+            const deviceLabel = matchedDevice
+              ? `${matchedDevice.device_name} (${matchedDevice.device_id})`
+              : item.device_id;
+            const isTurnOn =
+              item.action === "ON" || item.action === "TURN_ON";
+            const isBusy = busyId === item.id;
+
+            return (
+              <div
+                key={item.id}
+                className={`rounded-2xl border p-5 transition ${
+                  item.active
+                    ? "border-slate-800 bg-slate-900/70"
+                    : "border-slate-800/60 bg-slate-900/30 opacity-65"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-mono text-[10px] text-slate-500">
+                    {item.id}
+                  </span>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleDeleteSchedule(item.id)}
+                      className="rounded-lg border border-rose-500/25 bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/20 disabled:opacity-40"
+                    >
+                      Delete
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      aria-label="Toggle schedule"
+                      onClick={() => void handleToggleSchedule(item)}
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-40 ${
+                        item.active ? "bg-cyan-500" : "bg-slate-700"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                          item.active ? "translate-x-6" : "translate-x-1"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                <h3 className="mt-3 text-base font-bold text-white">
+                  {item.name}
+                </h3>
+                <p className="mt-1 truncate text-xs text-slate-400">
+                  Device: <span className="text-slate-200">{deviceLabel}</span>
+                </p>
+
+                <div className="mt-5 flex items-end justify-between border-t border-slate-800/80 pt-3.5">
+                  <div>
+                    <div className="font-mono text-xl font-bold text-white">
+                      {formatDisplayTime(item.time)}
+                    </div>
+                    <div className="mt-0.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+                      {item.repeat}
+                    </div>
+                  </div>
+
+                  <span
+                    className={`rounded-lg px-2.5 py-1 text-[10px] font-bold ${
+                      isTurnOn
+                        ? "border border-emerald-500/30 bg-emerald-500/15 text-emerald-300"
+                        : "border border-rose-500/30 bg-rose-500/15 text-rose-300"
+                    }`}
+                  >
+                    {isTurnOn ? "TURN ON" : "TURN OFF"}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* CREATE SCHEDULE MODAL */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-          <div className="w-full max-w-md rounded-3xl border border-white/10 bg-slate-950 p-6 shadow-2xl">
-            <h2 className="text-xl font-bold text-white mb-4">Add New Schedule</h2>
-            <form onSubmit={handleCreateSchedule} className="space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-950 p-6 shadow-2xl">
+            <h2 className="text-lg font-bold text-white">Create New Schedule</h2>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Schedule a device command to run automatically.
+            </p>
+
+            <form onSubmit={(e) => void handleCreateSchedule(e)} className="mt-4 space-y-4">
               <div>
-                <label className="text-xs font-semibold text-white/60">Schedule Name</label>
+                <label className="text-xs font-semibold text-slate-300">
+                  Schedule Name
+                </label>
                 <input
                   type="text"
-                  placeholder="e.g. Evening Pump Trigger"
+                  placeholder="e.g. Morning Pump Routine"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-white/10 bg-black/50 p-3 text-sm text-white outline-none focus:border-cyan-400"
+                  className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2.5 text-xs text-white outline-none focus:border-cyan-400"
                   required
                 />
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-white/60">Target Device</label>
+                <label className="text-xs font-semibold text-slate-300">
+                  Target Device
+                </label>
                 <select
-                  value={device}
-                  onChange={(e) => setDevice(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-white/10 bg-black/50 p-3 text-sm text-white outline-none focus:border-cyan-400 [&>option]:bg-slate-900"
+                  value={selectedDeviceId}
+                  onChange={(e) => setSelectedDeviceId(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2.5 text-xs text-white outline-none focus:border-cyan-400"
+                  required
                 >
-                  <option value="Main Water Pump">Main Water Pump</option>
-                  <option value="Living Room Light">Living Room Light</option>
-                  <option value="Irrigation Pump 2">Irrigation Pump 2</option>
+                  {devices.length === 0 ? (
+                    <option value="">No devices found</option>
+                  ) : (
+                    devices.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.device_name} ({d.device_id})
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-semibold text-white/60">Execution Time</label>
+                  <label className="text-xs font-semibold text-slate-300">
+                    Time
+                  </label>
                   <input
                     type="time"
                     value={time}
                     onChange={(e) => setTime(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-white/10 bg-black/50 p-3 text-sm text-white outline-none focus:border-cyan-400"
+                    className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2.5 text-xs text-white outline-none focus:border-cyan-400"
                     required
                   />
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-white/60">Action</label>
+                  <label className="text-xs font-semibold text-slate-300">
+                    Action
+                  </label>
                   <select
                     value={action}
-                    onChange={(e) => setAction(e.target.value as "TURN_ON" | "TURN_OFF")}
-                    className="mt-1 w-full rounded-xl border border-white/10 bg-black/50 p-3 text-sm text-white outline-none focus:border-cyan-400 [&>option]:bg-slate-900"
+                    onChange={(e) => setAction(e.target.value as "ON" | "OFF")}
+                    className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2.5 text-xs text-white outline-none focus:border-cyan-400"
                   >
-                    <option value="TURN_ON">POWER ON</option>
-                    <option value="TURN_OFF">POWER OFF</option>
+                    <option value="ON">ON</option>
+                    <option value="OFF">OFF</option>
                   </select>
                 </div>
               </div>
 
-              {/* SCHEDULE INITIAL STATUS (ENABLE / DISABLE) */}
-              <div>
-                <label className="text-xs font-semibold text-white/60">Initial Status</label>
-                <select
-                  value={enabled ? "ENABLED" : "DISABLED"}
-                  onChange={(e) => setEnabled(e.target.value === "ENABLED")}
-                  className="mt-1 w-full rounded-xl border border-white/10 bg-black/50 p-3 text-sm text-white outline-none focus:border-cyan-400 [&>option]:bg-slate-900"
-                >
-                  <option value="ENABLED">ACTIVE (ON)</option>
-                  <option value="DISABLED">INACTIVE (OFF)</option>
-                </select>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-slate-300">
+                    Repeat
+                  </label>
+                  <select
+                    value={repeat}
+                    onChange={(e) => setRepeat(e.target.value as RepeatValue)}
+                    className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2.5 text-xs text-white outline-none focus:border-cyan-400"
+                  >
+                    <option value="DAILY">DAILY</option>
+                    <option value="ONCE">ONCE</option>
+                    <option value="WEEKDAYS">WEEKDAYS</option>
+                    <option value="WEEKENDS">WEEKENDS</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-300">
+                    Status
+                  </label>
+                  <select
+                    value={active ? "ACTIVE" : "INACTIVE"}
+                    onChange={(e) => setActive(e.target.value === "ACTIVE")}
+                    className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2.5 text-xs text-white outline-none focus:border-cyan-400"
+                  >
+                    <option value="ACTIVE">ACTIVE</option>
+                    <option value="INACTIVE">INACTIVE</option>
+                  </select>
+                </div>
               </div>
 
-              <div className="flex gap-3 pt-4">
+              {actionError && (
+                <p className="text-xs text-rose-400">{actionError}</p>
+              )}
+
+              <div className="flex gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="flex-1 rounded-xl border border-white/10 bg-white/5 py-2.5 text-xs font-bold text-white/70 hover:bg-white/10"
+                  className="flex-1 rounded-xl border border-slate-800 bg-slate-900 py-2.5 text-xs font-semibold text-slate-300 hover:bg-slate-800"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 rounded-xl bg-cyan-500 py-2.5 text-xs font-bold text-black hover:bg-cyan-400"
+                  disabled={submitting || !selectedDeviceId}
+                  className="flex-1 rounded-xl bg-cyan-500 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
                 >
-                  Save Schedule
+                  {submitting ? "Saving..." : "Save Schedule"}
                 </button>
               </div>
             </form>

@@ -1,4 +1,4 @@
-import api from "./client";
+﻿import api from "./client";
 
 // ============================================================
 // TYPES
@@ -9,9 +9,9 @@ export type Schedule = {
   id: string;
   name: string;
   device_id: string;
-  action: "ON" | "OFF";
+  action: "ON" | "OFF" | string;
   time: string;
-  repeat: RepeatValue;
+  repeat: RepeatValue | string;
   active: boolean;
   last_run_at?: string | null;
   next_run_at?: string | null;
@@ -36,15 +36,24 @@ export type DeleteScheduleResponse = {
   schedule_id: string;
 };
 
+function normalizeTimeForBackend(timeStr: string): string {
+  const trimmed = timeStr.trim();
+  if (/^\d{2}:\d{2}$/.test(trimmed)) {
+    return `${trimmed}:00`;
+  }
+  return trimmed;
+}
+
 // ============================================================
 // GET ALL SCHEDULES
 // ============================================================
 
 export async function getSchedules(
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  _deviceId?: string
+  deviceId?: string
 ): Promise<Schedule[]> {
-  const response = await api.get("/schedules/");
+  const response = await api.get("/schedules/", {
+    params: deviceId ? { device_id: deviceId } : undefined,
+  });
 
   const data = Array.isArray(response.data)
     ? response.data
@@ -62,7 +71,7 @@ export async function getSchedules(
 export async function getScheduleById(
   scheduleId: string
 ): Promise<Schedule> {
-  const response = await api.get(`/schedules/${scheduleId}`);
+  const response = await api.get(`/schedules/${encodeURIComponent(scheduleId)}`);
   return response.data;
 }
 
@@ -73,7 +82,11 @@ export async function getScheduleById(
 export async function createSchedule(
   data: CreateSchedulePayload
 ): Promise<Schedule> {
-  const response = await api.post("/schedules/", data);
+  const payload: CreateSchedulePayload = {
+    ...data,
+    time: normalizeTimeForBackend(data.time),
+  };
+  const response = await api.post("/schedules/", payload);
   return response.data;
 }
 
@@ -85,7 +98,14 @@ export async function updateSchedule(
   scheduleId: string,
   data: UpdateSchedulePayload
 ): Promise<Schedule> {
-  const response = await api.patch(`/schedules/${scheduleId}`, data);
+  const payload: UpdateSchedulePayload = {
+    ...data,
+    ...(data.time ? { time: normalizeTimeForBackend(data.time) } : {}),
+  };
+  const response = await api.patch(
+    `/schedules/${encodeURIComponent(scheduleId)}`,
+    payload
+  );
   return response.data;
 }
 
@@ -96,7 +116,9 @@ export async function updateSchedule(
 export async function toggleSchedule(
   scheduleId: string
 ): Promise<Schedule> {
-  const response = await api.patch(`/schedules/${scheduleId}/toggle`);
+  const response = await api.patch(
+    `/schedules/${encodeURIComponent(scheduleId)}/toggle`
+  );
   return response.data;
 }
 
@@ -107,5 +129,5 @@ export async function toggleSchedule(
 export async function deleteSchedule(
   scheduleId: string
 ): Promise<void> {
-  await api.delete(`/schedules/${scheduleId}`);
+  await api.delete(`/schedules/${encodeURIComponent(scheduleId)}`);
 }
