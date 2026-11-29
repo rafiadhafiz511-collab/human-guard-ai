@@ -57,11 +57,19 @@ export default function Schedules() {
       setDevices(deviceList);
 
       if (deviceList.length > 0 && !selectedDeviceId) {
-        setSelectedDeviceId(deviceList[0].id);
+        setSelectedDeviceId(deviceList[0].device_id);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("[SCHEDULES] Failed to load schedules/devices:", err);
-      setError("Failed to load schedules from server.");
+      const detail =
+        err?.response?.data?.detail ||
+        err?.message ||
+        "Failed to load schedules from server.";
+      setError(
+        typeof detail === "string"
+          ? detail
+          : "Failed to load schedules from server."
+      );
     } finally {
       setLoading(false);
     }
@@ -75,8 +83,8 @@ export default function Schedules() {
   const deviceMap = useMemo(() => {
     const map = new Map<string, Device>();
     for (const d of devices) {
-      map.set(d.id, d);
       map.set(d.device_id, d);
+      map.set(d.id, d);
     }
     return map;
   }, [devices]);
@@ -84,7 +92,7 @@ export default function Schedules() {
   const openModal = () => {
     setActionError("");
     if (devices.length > 0 && !selectedDeviceId) {
-      setSelectedDeviceId(devices[0].id);
+      setSelectedDeviceId(devices[0].device_id);
     }
     setIsModalOpen(true);
   };
@@ -99,9 +107,11 @@ export default function Schedules() {
           s.id === item.id ? { ...s, ...updated, active: updated.active ?? !s.active } : s
         )
       );
-    } catch (err) {
+    } catch (err: any) {
       console.error("[SCHEDULES] Toggle failed:", err);
-      setActionError("Failed to update schedule status.");
+      setActionError(
+        err?.response?.data?.detail || "Failed to update schedule status."
+      );
     } finally {
       setBusyId(null);
     }
@@ -113,9 +123,11 @@ export default function Schedules() {
       setBusyId(id);
       await deleteSchedule(id);
       setSchedules((prev) => prev.filter((s) => s.id !== id));
-    } catch (err) {
+    } catch (err: any) {
       console.error("[SCHEDULES] Delete failed:", err);
-      setActionError("Failed to delete schedule.");
+      setActionError(
+        err?.response?.data?.detail || "Failed to delete schedule."
+      );
     } finally {
       setBusyId(null);
     }
@@ -148,9 +160,12 @@ export default function Schedules() {
       setAction("ON");
       setActive(true);
       setIsModalOpen(false);
-    } catch (err) {
+    } catch (err: any) {
       console.error("[SCHEDULES] Create failed:", err);
-      setActionError("Failed to create schedule. Check backend API.");
+      setActionError(
+        err?.response?.data?.detail ||
+          "Failed to create schedule. Check backend API."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -349,7 +364,7 @@ export default function Schedules() {
                     <option value="">No devices found</option>
                   ) : (
                     devices.map((d) => (
-                      <option key={d.id} value={d.id}>
+                      <option key={d.id} value={d.device_id}>
                         {d.device_name} ({d.device_id})
                       </option>
                     ))
