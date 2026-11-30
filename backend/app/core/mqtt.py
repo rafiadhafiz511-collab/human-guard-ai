@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import os
+import ssl
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,6 +42,13 @@ def _get_int_env(name: str, default: int) -> int:
         return default
 
 
+def _get_bool_env(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
 # ============================================================
 # GLOBAL EVENT LOOP REFERENCE FOR THREAD-SAFE WS BROADCAST
 # ============================================================
@@ -70,6 +78,7 @@ MQTT_BROKER_PORT = _get_int_env(
 MQTT_KEEPALIVE = _get_int_env("MQTT_KEEPALIVE", 60)
 MQTT_USERNAME = (os.getenv("MQTT_USERNAME") or "").strip()
 MQTT_PASSWORD = os.getenv("MQTT_PASSWORD") or ""
+MQTT_USE_TLS = _get_bool_env("MQTT_TLS", default=(MQTT_BROKER_PORT == 8883))
 
 MQTT_TOPIC_TELEMETRY = "humantech/devices/+/telemetry"
 MQTT_TOPIC_COMMAND = "humantech/devices/{device_id}/command"
@@ -82,6 +91,9 @@ MQTT_TOPIC_COMMAND = "humantech/devices/{device_id}/command"
 mqtt_client = mqtt.Client()
 if MQTT_USERNAME:
     mqtt_client.username_pw_set(MQTT_USERNAME, MQTT_PASSWORD or None)
+
+if MQTT_USE_TLS:
+    mqtt_client.tls_set(cert_reqs=ssl.CERT_REQUIRED)
 
 _mqtt_started = False
 _mqtt_lock = threading.Lock()
