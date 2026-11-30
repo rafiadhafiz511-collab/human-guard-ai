@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+﻿import { useEffect, useState, type FormEvent } from "react";
 
 import api from "../api/client";
 import type { Device } from "../types";
@@ -73,6 +73,7 @@ export default function DeviceDetailsDrawer({
   const [roomMessage, setRoomMessage] = useState("");
   const [roomError, setRoomError] = useState("");
 
+  // Multi-channel states
   const [channels, setChannels] = useState<DeviceChannelItem[]>([]);
   const [channelsLoading, setChannelsLoading] = useState(false);
   const [channelNumber, setChannelNumber] = useState("1");
@@ -178,7 +179,7 @@ export default function DeviceDetailsDrawer({
     rooms.find((r) => r.id === activeRoomId)?.name ||
     (activeRoomId ? activeRoomId : "Unassigned");
 
-  async function handleAddChannel(event: React.FormEvent) {
+  async function handleAddChannel(event: FormEvent) {
     event.preventDefault();
     setChannelMessage("");
     setChannelError("");
@@ -319,32 +320,28 @@ export default function DeviceDetailsDrawer({
 
       const response = await requestDeviceOTA(
         currentDevice.device_id,
-        parsedFirmwareId,
+        parsedFirmwareId
       );
 
       setOtaMessage(
-        response?.message || "OTA update request sent successfully.",
+        response?.message || "OTA update request sent successfully."
       );
     } catch (error: any) {
       setOtaError(
         error?.response?.data?.detail ||
           error?.message ||
-          "OTA update request failed.",
+          "OTA update request failed."
       );
     } finally {
       setOtaLoading(false);
     }
   }
 
-  const isOnline =
-    currentDevice.status?.toLowerCase() === "online";
+  const isOnline = currentDevice.status?.toLowerCase() === "online";
 
-  const isOn =
-    currentDevice.state?.toUpperCase() === "ON";
+  const isOn = currentDevice.state?.toUpperCase() === "ON";
 
-  const deviceLabel = getDeviceLabel(
-    currentDevice.device_type
-  );
+  const deviceLabel = getDeviceLabel(currentDevice.device_type);
 
   return (
     <div
@@ -369,9 +366,7 @@ export default function DeviceDetailsDrawer({
               {currentDevice.device_name}
             </h2>
 
-            <p className="mt-0.5 text-sm text-slate-500">
-              {deviceLabel}
-            </p>
+            <p className="mt-0.5 text-sm text-slate-500">{deviceLabel}</p>
           </div>
 
           <button
@@ -451,6 +446,9 @@ export default function DeviceDetailsDrawer({
             </div>
           </section>
 
+          {/* =================================================
+              MULTI-CHANNEL CONTROL & ADD CHANNEL
+          ================================================== */}
           <section className="mt-6">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -603,6 +601,9 @@ export default function DeviceDetailsDrawer({
             </div>
           </section>
 
+          {/* =================================================
+              DEVICE INFORMATION
+          ================================================== */}
           <section className="mt-6">
             <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">
               Device Information
@@ -611,9 +612,7 @@ export default function DeviceDetailsDrawer({
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="space-y-4 text-sm">
                 <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-3">
-                  <span className="text-slate-500">
-                    Device ID
-                  </span>
+                  <span className="text-slate-500">Device ID</span>
 
                   <span className="max-w-[210px] break-all text-right font-mono text-xs font-semibold text-slate-800">
                     {currentDevice.device_id}
@@ -621,9 +620,7 @@ export default function DeviceDetailsDrawer({
                 </div>
 
                 <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-3">
-                  <span className="text-slate-500">
-                    Type
-                  </span>
+                  <span className="text-slate-500">Type</span>
 
                   <span className="font-semibold text-slate-800">
                     {deviceLabel}
@@ -631,9 +628,7 @@ export default function DeviceDetailsDrawer({
                 </div>
 
                 <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-3">
-                  <span className="text-slate-500">
-                    Firmware
-                  </span>
+                  <span className="text-slate-500">Firmware</span>
 
                   <span className="font-mono text-xs font-semibold text-slate-800">
                     {currentDevice.firmware_version || "Unknown"}
@@ -641,9 +636,7 @@ export default function DeviceDetailsDrawer({
                 </div>
 
                 <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-3">
-                  <span className="text-slate-500">
-                    Home
-                  </span>
+                  <span className="text-slate-500">Home</span>
 
                   <span className="font-mono text-xs text-slate-700">
                     {currentDevice.home_id || "Not assigned"}
@@ -651,9 +644,7 @@ export default function DeviceDetailsDrawer({
                 </div>
 
                 <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-3">
-                  <span className="text-slate-500">
-                    Room
-                  </span>
+                  <span className="text-slate-500">Room</span>
 
                   <span className="text-xs font-semibold text-slate-800">
                     {currentRoomName}
@@ -661,9 +652,7 @@ export default function DeviceDetailsDrawer({
                 </div>
 
                 <div className="flex items-start justify-between gap-4">
-                  <span className="text-slate-500">
-                    Last Seen
-                  </span>
+                  <span className="text-slate-500">Last Seen</span>
 
                   <span className="max-w-[210px] text-right text-xs text-slate-700">
                     {formatDate(currentDevice.last_seen)}
@@ -810,9 +799,7 @@ export default function DeviceDetailsDrawer({
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="space-y-4 text-sm">
                 <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-3">
-                  <span className="text-slate-500">
-                    Pending Command
-                  </span>
+                  <span className="text-slate-500">Pending Command</span>
 
                   <span
                     className={
@@ -826,9 +813,7 @@ export default function DeviceDetailsDrawer({
                 </div>
 
                 <div className="flex items-start justify-between gap-4">
-                  <span className="text-slate-500">
-                    Updated
-                  </span>
+                  <span className="text-slate-500">Updated</span>
 
                   <span className="max-w-[210px] text-right text-xs text-slate-700">
                     {formatDate(currentDevice.command_updated_at)}
