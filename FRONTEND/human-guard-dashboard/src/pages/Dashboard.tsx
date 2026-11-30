@@ -24,6 +24,8 @@ type PowerPoint = {
   power: number;
 };
 
+const WHATSAPP_NUMBER = "8801618898275";
+
 function formatNumber(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
 }
@@ -106,6 +108,18 @@ export default function Dashboard() {
     }, 3000);
   };
 
+  const handleRequestSmartHomeSetup = () => {
+    const homeLabel = currentHome?.name ? ` (${currentHome.name})` : "";
+    const message = encodeURIComponent(
+      `আসসালামু আলাইকুম, আমি Smart Home সেটআপ ও আপগ্রেড সম্পর্কে জানতে চাচ্ছি${homeLabel}।`
+    );
+    window.open(
+      `https://wa.me/${WHATSAPP_NUMBER}?text=${message}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
+  };
+
   const totalDevices = stats?.devices.total ?? devices.length;
   const onlineDevices =
     stats?.devices.online ??
@@ -168,9 +182,7 @@ export default function Dashboard() {
       <ModeGateway
         devices={devices}
         onToggleDevice={handleToggleDevice}
-        onRequestSmartHomeSetup={() => {
-          window.open("https://wa.me/8801700000000", "_blank");
-        }}
+        onRequestSmartHomeSetup={handleRequestSmartHomeSetup}
       />
 
       {/* COMPACT STATS ROW */}
@@ -181,7 +193,9 @@ export default function Dashboard() {
           </p>
           <div className="mt-1.5 flex items-baseline justify-between">
             <span className="text-2xl font-bold text-white">
-              {loading ? "—" : `${formatNumber(onlineDevices)} / ${formatNumber(totalDevices)}`}
+              {loading
+                ? "—"
+                : `${formatNumber(onlineDevices)} / ${formatNumber(totalDevices)}`}
             </span>
             <span className="text-xs font-medium text-emerald-400">
               {totalDevices > 0
@@ -217,9 +231,7 @@ export default function Dashboard() {
               {loading ? "—" : formatNumber(totalCommands)}
             </span>
             <span className="text-xs text-slate-400">
-              {stats?.commands
-                ? `${stats.commands.completed} done`
-                : "Live sync"}
+              {stats?.commands ? `${stats.commands.completed} done` : "Live sync"}
             </span>
           </div>
         </div>
@@ -228,9 +240,7 @@ export default function Dashboard() {
       {/* QUICK SCENES */}
       <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-white">
-            Quick Scenes
-          </h2>
+          <h2 className="text-sm font-semibold text-white">Quick Scenes</h2>
           {quickScene && (
             <span className="text-xs font-medium text-cyan-300">
               Triggered: {quickScene}
@@ -240,10 +250,26 @@ export default function Dashboard() {
 
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           {[
-            { label: "🚨 Emergency Off", value: "Emergency Off", cls: "border-rose-500/25 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20" },
-            { label: "🌙 Night Mode", value: "Night Mode", cls: "border-indigo-500/25 bg-indigo-500/10 text-indigo-200 hover:bg-indigo-500/20" },
-            { label: "🛡️ Away Guard", value: "Away Guard", cls: "border-amber-500/25 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20" },
-            { label: "💧 Smart Pump", value: "Smart Pump", cls: "border-cyan-500/25 bg-cyan-500/10 text-cyan-200 hover:bg-cyan-500/20" },
+            {
+              label: "🚨 Emergency Off",
+              value: "Emergency Off",
+              cls: "border-rose-500/25 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20",
+            },
+            {
+              label: "🌙 Night Mode",
+              value: "Night Mode",
+              cls: "border-indigo-500/25 bg-indigo-500/10 text-indigo-200 hover:bg-indigo-500/20",
+            },
+            {
+              label: "🛡️ Away Guard",
+              value: "Away Guard",
+              cls: "border-amber-500/25 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20",
+            },
+            {
+              label: "💧 Smart Pump",
+              value: "Smart Pump",
+              cls: "border-cyan-500/25 bg-cyan-500/10 text-cyan-200 hover:bg-cyan-500/20",
+            },
           ].map((scene) => (
             <button
               key={scene.value}
@@ -263,9 +289,7 @@ export default function Dashboard() {
         <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-5 lg:col-span-2">
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-bold text-white">
-                Connected Devices
-              </h2>
+              <h2 className="text-sm font-bold text-white">Connected Devices</h2>
               <p className="text-xs text-slate-400">
                 Open Devices for full switch & room controls
               </p>
@@ -375,7 +399,10 @@ export default function Dashboard() {
                   {latestCommand.command}
                 </p>
                 <p className="text-slate-400">
-                  Device: <span className="font-mono text-slate-200">{latestCommand.device_id}</span>
+                  Device:{" "}
+                  <span className="font-mono text-slate-200">
+                    {latestCommand.device_id}
+                  </span>
                 </p>
                 <p className="text-[11px] text-slate-500">
                   {latestCommand.status} • {formatDate(latestCommand.created_at)}
@@ -394,12 +421,8 @@ export default function Dashboard() {
       <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-5">
         <div className="mb-4 flex items-center justify-between">
           <div>
-            <h2 className="text-sm font-bold text-white">
-              Power Telemetry
-            </h2>
-            <p className="text-xs text-slate-400">
-              Live power usage history
-            </p>
+            <h2 className="text-sm font-bold text-white">Power Telemetry</h2>
+            <p className="text-xs text-slate-400">Live power usage history</p>
           </div>
           <span className="text-[11px] text-slate-500">
             {powerData.length > 0 ? "Live" : "Awaiting telemetry stream"}
