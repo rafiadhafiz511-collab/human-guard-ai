@@ -31,6 +31,7 @@ from app.api.v1.websocket import router as websocket_router
 from app.auth.router import router as auth_router
 from app.core.mqtt import set_main_event_loop, start_mqtt, stop_mqtt
 from app.database.init_db import init_db
+from app.services.schedule_runner import start_schedule_runner, stop_schedule_runner
 
 
 # ============================================================
@@ -133,13 +134,15 @@ for router in V1_ROUTERS:
 
 @app.on_event("startup")
 async def startup() -> None:
-    """Initialize database schema, event loop reference, and MQTT client."""
+    """Initialize database schema, event loop reference, MQTT client, and schedule runner."""
     init_db()
     set_main_event_loop(asyncio.get_running_loop())
     start_mqtt()
+    start_schedule_runner()
 
 
 @app.on_event("shutdown")
-def shutdown() -> None:
-    """Stop MQTT background client cleanly."""
+async def shutdown() -> None:
+    """Stop MQTT background client and schedule runner cleanly."""
+    await stop_schedule_runner()
     stop_mqtt()
