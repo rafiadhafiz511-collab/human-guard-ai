@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import api from "../api/client";
 
 type Home = {
@@ -7,7 +7,9 @@ type Home = {
 };
 
 type Member = {
+  id?: string;
   user_id: string;
+  name?: string;
   email: string;
   role?: string;
 };
@@ -28,14 +30,25 @@ export default function Settings() {
   const [memberMsg, setMemberMsg] = useState<{ text: string; isError: boolean } | null>(null);
 
   const fetchMembers = useCallback(async (homeId: string) => {
-    if (!homeId || homeId === "default-home") return;
+    if (!homeId) {
+      setMembers([]);
+      return;
+    }
     try {
       setLoadingMembers(true);
       const res = await api.get(`/homes/${homeId}/members`);
-      const fetchedMembers = Array.isArray(res.data) ? res.data : res.data?.data || [];
-      setMembers(fetchedMembers);
-    } catch (err) {
+      const rawMembers = Array.isArray(res.data)
+        ? res.data
+        : res.data?.members ?? res.data?.data ?? [];
+      setMembers(Array.isArray(rawMembers) ? rawMembers : []);
+    } catch (err: unknown) {
       console.error("Failed to fetch members:", err);
+      const apiErr = err as { response?: { data?: { detail?: string } } };
+      setMemberMsg({
+        text: apiErr.response?.data?.detail || "Failed to load building members.",
+        isError: true,
+      });
+      setMembers([]);
     } finally {
       setLoadingMembers(false);
     }
@@ -44,32 +57,33 @@ export default function Settings() {
   const fetchHomes = useCallback(async () => {
     try {
       const res = await api.get("/homes/");
-      let fetchedHomes = Array.isArray(res.data) ? res.data : res.data?.data || [];
+      let fetchedHomes: Home[] = Array.isArray(res.data)
+        ? res.data
+        : res.data?.homes ?? res.data?.data ?? [];
 
       if (fetchedHomes.length === 0) {
-        try {
-          const createRes = await api.post("/homes/", { name: "My Smart Building" });
-          if (createRes.data) {
-            fetchedHomes = [createRes.data];
-          }
-        } catch {
-          fetchedHomes = [{ id: "default-home", name: "Main Building" }];
+        const createRes = await api.post("/homes/", { name: "Main Home" });
+        if (createRes.data?.id) {
+          fetchedHomes = [createRes.data];
         }
       }
 
       setHomes(fetchedHomes);
       if (fetchedHomes.length > 0) {
-        const firstHomeId = fetchedHomes[0].id || "default-home";
+        const firstHomeId = fetchedHomes[0].id;
         setSelectedHomeId(firstHomeId);
-        if (firstHomeId !== "default-home") {
-          void fetchMembers(firstHomeId);
-        }
+        await fetchMembers(firstHomeId);
+      } else {
+        setSelectedHomeId("");
+        setMembers([]);
       }
-    } catch (err) {
-      console.error("Failed to fetch homes, using fallback:", err);
-      const fallbackHomes = [{ id: "default-home", name: "Main Building" }];
-      setHomes(fallbackHomes);
-      setSelectedHomeId("default-home");
+    } catch (err: unknown) {
+      console.error("Failed to fetch homes:", err);
+      const apiErr = err as { response?: { data?: { detail?: string } } };
+      setMemberMsg({
+        text: apiErr.response?.data?.detail || "Failed to load homes from server.",
+        isError: true,
+      });
     }
   }, [fetchMembers]);
 
@@ -79,42 +93,48 @@ export default function Settings() {
 
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newMemberEmail) {
+    const cleanEmail = newMemberEmail.trim();
+    if (!cleanEmail) {
       setMemberMsg({ text: "Please enter a valid email address.", isError: true });
       return;
     }
 
-    let activeHomeId = selectedHomeId;
-    if (!activeHomeId && homes.length > 0) {
-      activeHomeId = homes[0].id;
+    let activeHomeId = selectedHomeId || homes[0]?.id || "";
+    if (!activeHomeId) {
+      try {
+        const createHomeRes = await api.post("/homes/", { name: "Main Home" });
+        if (createHomeRes.data?.id) {
+          activeHomeId = createHomeRes.data.id;
+          setHomes((prev) => [...prev, createHomeRes.data]);
+          setSelectedHomeId(activeHomeId);
+        }
+      } catch (err: unknown) {
+        const apiErr = err as { response?: { data?: { detail?: string } } };
+        setMemberMsg({
+          text: apiErr.response?.data?.detail || "Could not create a home first.",
+          isError: true,
+        });
+        return;
+      }
+    }
+
+    if (!activeHomeId) {
+      setMemberMsg({ text: "No valid home selected.", isError: true });
+      return;
     }
 
     try {
       setActionLoading(true);
       setMemberMsg(null);
 
-      if (activeHomeId === "default-home") {
-        try {
-          const createHomeRes = await api.post("/homes/", { name: "Main Building" });
-          if (createHomeRes.data?.id) {
-            activeHomeId = createHomeRes.data.id;
-            setSelectedHomeId(activeHomeId);
-          }
-        } catch {
-          // Proceed with direct member add attempt if home creation fails
-        }
-      }
-
       await api.post(`/homes/${activeHomeId}/members`, {
-        email: newMemberEmail,
-        role: "member",
+        email: cleanEmail,
+        role: "MEMBER",
       });
 
       setMemberMsg({ text: "User added successfully!", isError: false });
       setNewMemberEmail("");
-      if (activeHomeId !== "default-home") {
-        void fetchMembers(activeHomeId);
-      }
+      await fetchMembers(activeHomeId);
     } catch (err: unknown) {
       const apiErr = err as { response?: { data?: { detail?: string } } };
       setMemberMsg({
@@ -127,12 +147,15 @@ export default function Settings() {
   };
 
   const handleRemoveUser = async (userId: string) => {
+    const activeHomeId = selectedHomeId || homes[0]?.id || "";
+    if (!activeHomeId) return;
     if (!confirm("Are you sure you want to remove this user?")) return;
 
     try {
-      await api.delete(`/homes/${selectedHomeId}/members/${userId}`);
+      setMemberMsg(null);
+      await api.delete(`/homes/${activeHomeId}/members/${userId}`);
       setMemberMsg({ text: "User removed successfully!", isError: false });
-      void fetchMembers(selectedHomeId);
+      await fetchMembers(activeHomeId);
     } catch (err: unknown) {
       const apiErr = err as { response?: { data?: { detail?: string } } };
       setMemberMsg({
@@ -173,12 +196,14 @@ export default function Settings() {
               </p>
             </div>
 
-            {homes.length > 1 && (
+            {homes.length > 0 && (
               <select
                 value={selectedHomeId}
                 onChange={(e) => {
-                  setSelectedHomeId(e.target.value);
-                  void fetchMembers(e.target.value);
+                  const nextHomeId = e.target.value;
+                  setSelectedHomeId(nextHomeId);
+                  setMemberMsg(null);
+                  void fetchMembers(nextHomeId);
                 }}
                 className="rounded-xl border border-white/10 bg-black/60 px-3 py-2 text-xs text-cyan-400 outline-none font-mono"
               >
@@ -234,19 +259,20 @@ export default function Settings() {
               <thead className="border-b border-white/10 text-[10px] uppercase tracking-wider text-white/40 font-mono">
                 <tr>
                   <th className="pb-2">User Email</th>
+                  <th className="pb-2">Role</th>
                   <th className="pb-2 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5 font-mono">
                 {loadingMembers ? (
                   <tr>
-                    <td colSpan={2} className="py-4 text-center text-white/40 font-sans">
+                    <td colSpan={3} className="py-4 text-center text-white/40 font-sans">
                       Loading building users...
                     </td>
                   </tr>
                 ) : members.length === 0 ? (
                   <tr>
-                    <td colSpan={2} className="py-4 text-center text-white/40 font-sans">
+                    <td colSpan={3} className="py-4 text-center text-white/40 font-sans">
                       No users assigned to this building yet.
                     </td>
                   </tr>
@@ -254,14 +280,17 @@ export default function Settings() {
                   members.map((m) => (
                     <tr key={m.user_id} className="hover:bg-white/5">
                       <td className="py-3 text-white font-sans">{m.email || m.user_id}</td>
+                      <td className="py-3 text-cyan-300 text-[11px]">{m.role || "MEMBER"}</td>
                       <td className="py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => void handleRemoveUser(m.user_id)}
-                          className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-[11px] font-semibold text-rose-400 hover:bg-rose-500/20 transition"
-                        >
-                          Delete
-                        </button>
+                        {m.role !== "OWNER" && (
+                          <button
+                            type="button"
+                            onClick={() => void handleRemoveUser(m.user_id)}
+                            className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-[11px] font-semibold text-rose-400 hover:bg-rose-500/20 transition"
+                          >
+                            Delete
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))

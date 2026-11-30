@@ -1,15 +1,20 @@
+import logging
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr
+from sqlalchemy import func
 from sqlalchemy.orm import Session
-from app.schemas.device import DeviceResponse
 
 from app.auth.dependencies import get_current_user
 from app.database.database import get_db
+from app.models.device import Device
 from app.models.home import Home
 from app.models.home_member import HomeMember
 from app.models.user import User
+from app.schemas.device import DeviceResponse
 from app.schemas.home import HomeCreate, HomeResponse, HomeUpdate
 
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/homes",
@@ -73,9 +78,9 @@ def create_home(
         db.commit()
         db.refresh(home)
 
-    except Exception:
+    except Exception as exc:
         db.rollback()
-
+        logger.exception("Failed to create home for user_id=%s: %s", current_user.id, exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to create home",
@@ -153,7 +158,6 @@ def get_home(
         )
 
     if home.owner_id != current_user.id:
-
         is_member = (
             db.query(HomeMember)
             .filter(
@@ -218,9 +222,9 @@ def update_home(
         db.commit()
         db.refresh(home)
 
-    except Exception:
+    except Exception as exc:
         db.rollback()
-
+        logger.exception("Failed to update home_id=%s: %s", home_id, exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to update home",
@@ -264,9 +268,9 @@ def delete_home(
         db.delete(home)
         db.commit()
 
-    except Exception:
+    except Exception as exc:
         db.rollback()
-
+        logger.exception("Failed to delete home_id=%s: %s", home_id, exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to delete home",
@@ -311,8 +315,6 @@ def assign_device_to_home(
             detail="Home not found",
         )
 
-    from app.models.device import Device
-
     device = (
         db.query(Device)
         .filter(Device.device_id == device_id)
@@ -337,9 +339,9 @@ def assign_device_to_home(
         db.commit()
         db.refresh(device)
 
-    except Exception:
+    except Exception as exc:
         db.rollback()
-
+        logger.exception("Failed to assign device_id=%s to home_id=%s: %s", device_id, home_id, exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to assign device",
@@ -385,8 +387,6 @@ def remove_device_from_home(
             detail="Home not found",
         )
 
-    from app.models.device import Device
-
     device = (
         db.query(Device)
         .filter(
@@ -408,9 +408,9 @@ def remove_device_from_home(
         db.commit()
         db.refresh(device)
 
-    except Exception:
+    except Exception as exc:
         db.rollback()
-
+        logger.exception("Failed to remove device_id=%s from home_id=%s: %s", device_id, home_id, exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to remove device",
@@ -453,7 +453,6 @@ def get_home_devices(
         )
 
     if home.owner_id != current_user.id:
-
         is_member = (
             db.query(HomeMember)
             .filter(
@@ -469,8 +468,6 @@ def get_home_devices(
                 detail="Access denied",
             )
 
-    from app.models.device import Device
-
     devices = (
         db.query(Device)
         .filter(Device.home_id == home.id)
@@ -478,21 +475,16 @@ def get_home_devices(
         .all()
     )
 
-   
     return {
-    "success": True,
-    "home_id": home.id,
-    "home_name": home.name,
-    "device_count": len(devices),
-    "devices": [
-        DeviceResponse.model_validate(device)
-        for device in devices
-    ],
-}
-
-
-
-
+        "success": True,
+        "home_id": home.id,
+        "home_name": home.name,
+        "device_count": len(devices),
+        "devices": [
+            DeviceResponse.model_validate(device)
+            for device in devices
+        ],
+    }
 
 
 # ============================================================
@@ -508,7 +500,7 @@ def add_member_to_home(
     current_user: User = Depends(get_current_user),
 ):
     """
-    Add a user to a home.
+    Add a user to a home by email.
     Only Home Owner or Home ADMIN can add members.
     """
 
@@ -529,7 +521,6 @@ def add_member_to_home(
     # --------------------------------------------------------
 
     if home.owner_id != current_user.id:
-
         requester_member = (
             db.query(HomeMember)
             .filter(
@@ -547,10 +538,10 @@ def add_member_to_home(
             )
 
     # --------------------------------------------------------
-    # Validate Role
+    # Normalize & Validate Role
     # --------------------------------------------------------
 
-    role = payload.role.upper()
+    role = (payload.role or "MEMBER").strip().upper()
 
     if role not in {"ADMIN", "MEMBER"}:
         raise HTTPException(
@@ -559,19 +550,20 @@ def add_member_to_home(
         )
 
     # --------------------------------------------------------
-    # Find Target User
+    # Normalize Email & Find Target User
     # --------------------------------------------------------
 
+    clean_email = payload.email.strip().lower()
     target_user = (
         db.query(User)
-        .filter(User.email == payload.email)
+        .filter(func.lower(User.email) == clean_email)
         .first()
     )
 
     if not target_user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="User with this email not found",
+            detail="User with this email not found. Ask them to register first.",
         )
 
     # --------------------------------------------------------
@@ -581,7 +573,7 @@ def add_member_to_home(
     if target_user.id == home.owner_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Home owner is already the owner",
+            detail="Home owner already has full access to this home",
         )
 
     # --------------------------------------------------------
@@ -614,12 +606,12 @@ def add_member_to_home(
         db.commit()
         db.refresh(new_member)
 
-    except Exception:
+    except Exception as exc:
         db.rollback()
-
+        logger.exception("Failed to add member to home_id=%s: %s", home_id, exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to add member",
+            detail="Failed to add member due to a server error",
         )
 
     return {
@@ -670,7 +662,6 @@ def get_home_members(
     # --------------------------------------------------------
 
     if home.owner_id != current_user.id:
-
         is_member = (
             db.query(HomeMember)
             .filter(
@@ -704,7 +695,6 @@ def get_home_members(
     has_owner_in_members = False
 
     for member, user in members:
-
         if user.id == home.owner_id:
             has_owner_in_members = True
 
@@ -728,7 +718,6 @@ def get_home_members(
     # --------------------------------------------------------
 
     if not has_owner_in_members:
-
         owner_user = (
             db.query(User)
             .filter(User.id == home.owner_id)
@@ -810,7 +799,7 @@ def update_member_role(
     # Validate Role
     # --------------------------------------------------------
 
-    role = payload.role.upper()
+    role = payload.role.strip().upper()
 
     if role not in {"ADMIN", "MEMBER"}:
         raise HTTPException(
@@ -843,9 +832,9 @@ def update_member_role(
         db.commit()
         db.refresh(member)
 
-    except Exception:
+    except Exception as exc:
         db.rollback()
-
+        logger.exception("Failed to update role for user_id=%s in home_id=%s: %s", user_id, home_id, exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to update role",
@@ -908,7 +897,6 @@ def remove_member_from_home(
     # --------------------------------------------------------
 
     if home.owner_id != current_user.id and current_user.id != user_id:
-
         requester_member = (
             db.query(HomeMember)
             .filter(
@@ -952,9 +940,9 @@ def remove_member_from_home(
         db.delete(member)
         db.commit()
 
-    except Exception:
+    except Exception as exc:
         db.rollback()
-
+        logger.exception("Failed to remove user_id=%s from home_id=%s: %s", user_id, home_id, exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to remove member",
