@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.websocket_manager import manager
 from app.database.database import SessionLocal
 from app.models.device import Device
+from app.models.device_channel import DeviceChannel
 
 
 logger = logging.getLogger(__name__)
@@ -47,6 +48,19 @@ def _get_bool_env(name: str, default: bool = False) -> bool:
     if raw is None or not raw.strip():
         return default
     return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+def _normalize_state(raw_state: Any) -> str | None:
+    if raw_state is None:
+        return None
+    if isinstance(raw_state, bool):
+        return "ON" if raw_state else "OFF"
+    text = str(raw_state).strip().upper()
+    if text in ("ON", "1", "TRUE", "LIGHT_ON", "TURN_ON"):
+        return "ON"
+    if text in ("OFF", "0", "FALSE", "LIGHT_OFF", "TURN_OFF"):
+        return "OFF"
+    return text if text else None
 
 
 # ============================================================
@@ -141,21 +155,27 @@ def decode_json_payload(payload: bytes) -> dict[str, Any] | None:
 def on_connect(client, userdata, flags, rc):
     """MQTT broker connection callback."""
     if rc == 0:
+        print(f"[MQTT] Connected to {MQTT_BROKER_HOST}:{MQTT_BROKER_PORT}", flush=True)
         logger.info("MQTT connected successfully: %s:%s", MQTT_BROKER_HOST, MQTT_BROKER_PORT)
         result, _ = client.subscribe(MQTT_TOPIC_TELEMETRY, qos=1)
         if result == mqtt.MQTT_ERR_SUCCESS:
+            print(f"[MQTT] Subscribed to {MQTT_TOPIC_TELEMETRY}", flush=True)
             logger.info("MQTT subscribed: %s", MQTT_TOPIC_TELEMETRY)
         else:
+            print(f"[MQTT] Subscription failed: rc={result}", flush=True)
             logger.error("MQTT subscription failed: %s", result)
     else:
+        print(f"[MQTT] Connection failed. rc={rc}", flush=True)
         logger.error("MQTT connection failed. rc=%s", rc)
 
 
 def on_disconnect(client, userdata, rc):
     """MQTT disconnect callback."""
     if rc == 0:
+        print("[MQTT] Disconnected normally.", flush=True)
         logger.info("MQTT disconnected normally.")
     else:
+        print(f"[MQTT] Disconnected unexpectedly. rc={rc}", flush=True)
         logger.warning("MQTT disconnected unexpectedly. rc=%s", rc)
 
 
@@ -189,7 +209,7 @@ def broadcast_to_home(home_id: str | None, payload: dict[str, Any]) -> None:
 # ============================================================
 
 def process_telemetry_message(device_id: str, telemetry_data: dict[str, Any]) -> None:
-    """Process telemetry, update DB, trigger automation, and broadcast via WS."""
+    """Process telemetry, update Device & DeviceChannel, trigger automation, and broadcast via WS."""
     db: Session = SessionLocal()
 
     try:
@@ -199,18 +219,64 @@ def process_telemetry_message(device_id: str, telemetry_data: dict[str, Any]) ->
             logger.warning("Telemetry received from unknown device_id=%s", device_id)
             return
 
-        device.last_seen = datetime.now(timezone.utc)
+        now_utc = datetime.now(timezone.utc)
+        device.last_seen = now_utc
         device.status = "online"
 
-        reported_state = telemetry_data.get("state")
-        if reported_state is not None:
-            device.state = str(reported_state)
+        normalized_state = _normalize_state(telemetry_data.get("state"))
+        if normalized_state is None and "relay_on" in telemetry_data:
+            normalized_state = _normalize_state(telemetry_data.get("relay_on"))
+
+        updated_channels: list[dict[str, Any]] = []
+
+        if normalized_state is not None:
+            device.state = normalized_state
+
+            target_channel_num = (
+                telemetry_data.get("channel_number")
+                or telemetry_data.get("channel")
+            )
+            channel_query = db.query(DeviceChannel).filter(
+                DeviceChannel.device_id.in_([device.id, device.device_id])
+            )
+            if target_channel_num is not None:
+                try:
+                    channel_query = channel_query.filter(
+                        DeviceChannel.channel_number == int(target_channel_num)
+                    )
+                except (ValueError, TypeError):
+                    pass
+
+            channels = channel_query.all()
+            for ch in channels:
+                ch.state = normalized_state
+                db.add(ch)
+                updated_channels.append(
+                    {
+                        "id": ch.id,
+                        "device_id": ch.device_id,
+                        "channel_number": ch.channel_number,
+                        "name": ch.name,
+                        "type": ch.type,
+                        "state": ch.state,
+                    }
+                )
 
         db.add(device)
         db.commit()
         db.refresh(device)
 
-        logger.info("[MQTT TELEMETRY] device=%s data=%s", device.device_id, telemetry_data)
+        print(
+            f"[MQTT TELEMETRY] device={device.device_id} state={device.state} "
+            f"channels_updated={len(updated_channels)}",
+            flush=True,
+        )
+        logger.info(
+            "[MQTT TELEMETRY] device=%s state=%s channels_updated=%s",
+            device.device_id,
+            device.state,
+            len(updated_channels),
+        )
 
         if device.home_id:
             from app.services.automation_engine import process_device_telemetry_or_state
@@ -229,8 +295,9 @@ def process_telemetry_message(device_id: str, telemetry_data: dict[str, Any]) ->
             "device_type": device.device_type,
             "status": device.status,
             "state": device.state,
+            "channels": updated_channels,
             "data": telemetry_data,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": now_utc.isoformat(),
         }
 
         broadcast_to_home(home_id=device.home_id, payload=ws_payload)
@@ -285,6 +352,7 @@ def start_mqtt() -> None:
             )
             mqtt_client.loop_start()
             _mqtt_started = True
+            print(f"[MQTT] Background loop started -> {MQTT_BROKER_HOST}:{MQTT_BROKER_PORT}", flush=True)
             logger.info("MQTT background loop started.")
         except Exception:
             logger.exception("Failed to start MQTT client.")
@@ -305,6 +373,7 @@ def stop_mqtt() -> None:
             logger.exception("Error while stopping MQTT client.")
         finally:
             _mqtt_started = False
+            print("[MQTT] Client stopped.", flush=True)
             logger.info("MQTT client stopped.")
 
 
