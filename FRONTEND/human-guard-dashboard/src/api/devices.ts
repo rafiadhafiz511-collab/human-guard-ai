@@ -93,3 +93,18 @@ export async function getAllDeviceCommands(
     );
 }
 
+// ============================================================
+// SEND DEVICE COMMAND
+// ============================================================
+
+export async function sendDeviceCommand(
+  deviceId: string,
+  command: string
+): Promise<DeviceCommand> {
+  const response = await api.post<DeviceCommand>(
+    `/devices/${encodeURIComponent(deviceId)}/commands`,
+    { command }
+  );
+
+  return response.data;
+}

@@ -11,8 +11,9 @@ import {
 } from "recharts";
 
 import AddDeviceModal from "../components/AddDeviceModal";
+import { ModeGateway } from "../components/ModeGateway";
 import { getDashboardStats } from "../api/dashboard";
-import { getHomeDevices } from "../api/devices";
+import { getHomeDevices, sendDeviceCommand } from "../api/devices";
 import { getHomeRooms } from "../api/rooms";
 import { mapApiDevices } from "../api/deviceMapper";
 import { useHomeContext } from "../contexts/HomeContext";
@@ -82,6 +83,22 @@ export default function Dashboard() {
     void loadDashboard();
   }, [loadDashboard]);
 
+  const handleToggleDevice = async (deviceId: string, nextState: "ON" | "OFF") => {
+    setDevices((prev) =>
+      prev.map((d) =>
+        (d.device_id || d.id) === deviceId ? { ...d, state: nextState } : d
+      )
+    );
+
+    try {
+      await sendDeviceCommand(deviceId, nextState);
+      void loadDashboard();
+    } catch (err) {
+      console.error("[DASHBOARD] Failed to toggle device:", err);
+      void loadDashboard();
+    }
+  };
+
   const handleSceneTrigger = (sceneName: string) => {
     setQuickScene(sceneName);
     window.setTimeout(() => {
@@ -146,6 +163,15 @@ export default function Dashboard() {
           </button>
         </div>
       )}
+
+      {/* DUAL-MODE GATEWAY (Smart Pump vs Smart Home) */}
+      <ModeGateway
+        devices={devices}
+        onToggleDevice={handleToggleDevice}
+        onRequestSmartHomeSetup={() => {
+          window.open("https://wa.me/8801700000000", "_blank");
+        }}
+      />
 
       {/* COMPACT STATS ROW */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
