@@ -1,7 +1,14 @@
 ﻿import { useEffect, useState } from "react";
 import api from "../api/client";
 import type { Device } from "../types";
-import { RoomLightControl } from "./RoomLightControl";
+
+type DeviceChannelItem = {
+  id: string;
+  channel_number: number;
+  name: string;
+  type: string;
+  state: string;
+};
 
 interface Props {
   device: Device;
@@ -9,22 +16,26 @@ interface Props {
   onDetails: (device: Device) => void;
 }
 
-const ROOM_LIGHT_CHANNEL_ID = "f3497fc706a64884acf5ef7d50dc93ed";
-
 export default function DashboardDeviceCard({
   device,
   onRefresh,
   onDetails,
 }: Props) {
   const [loading, setLoading] = useState(false);
+  const [busyChannelId, setBusyChannelId] = useState<string | null>(null);
   const [queuedCommand, setQueuedCommand] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string>("");
 
   const isOnline = device.status?.toLowerCase() === "online";
   const isPump =
     device.device_type === "PUMP" || device.device_type === "SMART_PUMP";
-  const isRoomLightS3 = device.device_id === "ESP32S3_01";
   const isPumpOn = device.state?.toUpperCase() === "ON";
+
+  const channels: DeviceChannelItem[] = Array.isArray((device as any).channels)
+    ? ([...(device as any).channels] as DeviceChannelItem[]).sort(
+        (a, b) => Number(a.channel_number) - Number(b.channel_number)
+      )
+    : [];
 
   useEffect(() => {
     if (queuedCommand === "PUMP_ON" && isPumpOn) {
@@ -65,6 +76,39 @@ export default function DashboardDeviceCard({
       );
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function toggleChannel(
+    ch: DeviceChannelItem,
+    e: React.MouseEvent
+  ) {
+    e.stopPropagation();
+    if (busyChannelId) return;
+
+    const nextState: "ON" | "OFF" =
+      ch.state?.toUpperCase() === "ON" ? "OFF" : "ON";
+
+    setBusyChannelId(ch.id);
+    setFeedback("");
+
+    try {
+      await api.post(
+        `/devices/${device.device_id}/channels/${ch.id}/command`,
+        null,
+        {
+          params: { command: nextState },
+        }
+      );
+      setFeedback(`CH${ch.channel_number} (${ch.name}) -> ${nextState}`);
+      onRefresh();
+    } catch (error: any) {
+      console.error("Channel command error:", error);
+      setFeedback(
+        error?.response?.data?.detail || "Failed to send channel command"
+      );
+    } finally {
+      setBusyChannelId(null);
     }
   }
 
@@ -125,13 +169,42 @@ export default function DashboardDeviceCard({
           </div>
         )}
 
-        {isRoomLightS3 && (
-          <div className="mt-4" onClick={(e) => e.stopPropagation()}>
-            <RoomLightControl
-              deviceId={device.device_id}
-              channelId={ROOM_LIGHT_CHANNEL_ID}
-              label={device.device_name || "Room Light S3"}
-            />
+        {channels.length > 0 && (
+          <div className="mt-4 space-y-2" onClick={(e) => e.stopPropagation()}>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-white/40">
+              Channels ({channels.length})
+            </div>
+            {channels.map((ch) => {
+              const chOn = ch.state?.toUpperCase() === "ON";
+              const isBusy = busyChannelId === ch.id;
+              return (
+                <div
+                  key={ch.id}
+                  className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0 pr-2">
+                    <span className="font-mono text-[11px] text-cyan-300">
+                      CH{ch.channel_number}
+                    </span>{" "}
+                    <span className="font-medium text-white">
+                      {ch.name}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={(e) => void toggleChannel(ch, e)}
+                    className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition disabled:opacity-40 ${
+                      chOn
+                        ? "bg-amber-400 text-black hover:bg-amber-300"
+                        : "bg-cyan-500 text-black hover:bg-cyan-400"
+                    }`}
+                  >
+                    {isBusy ? "..." : chOn ? "ON" : "OFF"}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

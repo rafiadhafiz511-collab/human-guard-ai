@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 
+import api from "../api/client";
 import type { Device } from "../types";
 import { requestDeviceOTA } from "../api/firmware";
 import {
@@ -8,6 +9,15 @@ import {
   removeDeviceFromRoom,
   type Room,
 } from "../api/rooms";
+
+type DeviceChannelItem = {
+  id: string;
+  device_id?: string;
+  channel_number: number;
+  name: string;
+  type: string;
+  state: string;
+};
 
 type Props = {
   device: Device | null;
@@ -55,7 +65,6 @@ export default function DeviceDetailsDrawer({
   const [otaMessage, setOtaMessage] = useState("");
   const [otaError, setOtaError] = useState("");
 
-  // Room Assignment states
   const [rooms, setRooms] = useState<Room[]>([]);
   const [selectedRoomId, setSelectedRoomId] = useState<string>("");
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
@@ -63,6 +72,37 @@ export default function DeviceDetailsDrawer({
   const [roomSaving, setRoomSaving] = useState(false);
   const [roomMessage, setRoomMessage] = useState("");
   const [roomError, setRoomError] = useState("");
+
+  const [channels, setChannels] = useState<DeviceChannelItem[]>([]);
+  const [channelsLoading, setChannelsLoading] = useState(false);
+  const [channelNumber, setChannelNumber] = useState("1");
+  const [channelName, setChannelName] = useState("");
+  const [channelType, setChannelType] = useState("LIGHT");
+  const [creatingChannel, setCreatingChannel] = useState(false);
+  const [channelMessage, setChannelMessage] = useState("");
+  const [channelError, setChannelError] = useState("");
+  const [busyChannelId, setBusyChannelId] = useState<string | null>(null);
+
+  async function loadChannels(targetDeviceId: string) {
+    try {
+      setChannelsLoading(true);
+      const res = await api.get(`/devices/${targetDeviceId}/channels`);
+      const list = Array.isArray(res.data) ? res.data : [];
+      list.sort(
+        (a: DeviceChannelItem, b: DeviceChannelItem) =>
+          Number(a.channel_number) - Number(b.channel_number)
+      );
+      setChannels(list);
+    } catch (error: any) {
+      setChannelError(
+        error?.response?.data?.detail ||
+          error?.message ||
+          "Failed to load channels."
+      );
+    } finally {
+      setChannelsLoading(false);
+    }
+  }
 
   useEffect(() => {
     if (!device) {
@@ -74,6 +114,20 @@ export default function DeviceDetailsDrawer({
     setSelectedRoomId(initialRoomId ?? "");
     setRoomMessage("");
     setRoomError("");
+    setChannelMessage("");
+    setChannelError("");
+
+    const initialChannels = Array.isArray((device as any).channels)
+      ? ([...(device as any).channels] as DeviceChannelItem[])
+      : [];
+    if (initialChannels.length > 0) {
+      initialChannels.sort(
+        (a, b) => Number(a.channel_number) - Number(b.channel_number)
+      );
+      setChannels(initialChannels);
+    }
+
+    void loadChannels(device.device_id);
 
     const homeId = device.home_id || localStorage.getItem("current_home_id") || "";
     if (!homeId) {
@@ -123,6 +177,83 @@ export default function DeviceDetailsDrawer({
   const currentRoomName =
     rooms.find((r) => r.id === activeRoomId)?.name ||
     (activeRoomId ? activeRoomId : "Unassigned");
+
+  async function handleAddChannel(event: React.FormEvent) {
+    event.preventDefault();
+    setChannelMessage("");
+    setChannelError("");
+
+    const parsedNum = Number(channelNumber);
+    if (!Number.isInteger(parsedNum) || parsedNum < 1) {
+      setChannelError("Channel number must be 1 or greater.");
+      return;
+    }
+
+    if (!channelName.trim()) {
+      setChannelError("Channel name is required.");
+      return;
+    }
+
+    try {
+      setCreatingChannel(true);
+      await api.post(`/devices/${currentDevice.device_id}/channels`, {
+        channel_number: parsedNum,
+        name: channelName.trim(),
+        type: channelType.trim().toUpperCase() || "LIGHT",
+      });
+
+      setChannelName("");
+      setChannelNumber(String(parsedNum + 1));
+      setChannelMessage(`Channel #${parsedNum} added.`);
+      await loadChannels(currentDevice.device_id);
+      await onUpdated?.();
+    } catch (error: any) {
+      setChannelError(
+        error?.response?.data?.detail ||
+          error?.message ||
+          "Failed to create channel."
+      );
+    } finally {
+      setCreatingChannel(false);
+    }
+  }
+
+  async function handleChannelCommand(
+    ch: DeviceChannelItem,
+    nextState: "ON" | "OFF"
+  ) {
+    setChannelMessage("");
+    setChannelError("");
+    setBusyChannelId(ch.id);
+
+    try {
+      await api.post(
+        `/devices/${currentDevice.device_id}/channels/${ch.id}/command`,
+        null,
+        {
+          params: { command: nextState },
+        }
+      );
+
+      setChannels((prev) =>
+        prev.map((item) =>
+          item.id === ch.id ? { ...item, state: nextState } : item
+        )
+      );
+      setChannelMessage(
+        `CH${ch.channel_number} (${ch.name}) -> ${nextState}`
+      );
+      await onUpdated?.();
+    } catch (error: any) {
+      setChannelError(
+        error?.response?.data?.detail ||
+          error?.message ||
+          "Failed to send channel command."
+      );
+    } finally {
+      setBusyChannelId(null);
+    }
+  }
 
   async function handleSaveRoom() {
     setRoomMessage("");
@@ -224,16 +355,10 @@ export default function DeviceDetailsDrawer({
         }
       }}
     >
-      {/* =====================================================
-          DRAWER
-      ====================================================== */}
       <aside
         className="flex h-full w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-2xl"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        {/* ===================================================
-            HEADER
-        ==================================================== */}
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-5">
           <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-widest text-blue-600">
@@ -259,13 +384,7 @@ export default function DeviceDetailsDrawer({
           </button>
         </div>
 
-        {/* ===================================================
-            CONTENT
-        ==================================================== */}
         <div className="flex-1 overflow-y-auto px-6 py-6">
-          {/* =================================================
-              STATUS
-          ================================================== */}
           <section className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
             <div className="flex items-center justify-between">
               <div>
@@ -302,9 +421,6 @@ export default function DeviceDetailsDrawer({
             </div>
           </section>
 
-          {/* =================================================
-              POWER
-          ================================================== */}
           <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <div>
@@ -335,9 +451,158 @@ export default function DeviceDetailsDrawer({
             </div>
           </section>
 
-          {/* =================================================
-              DEVICE INFORMATION
-          ================================================== */}
+          <section className="mt-6">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                Channels ({channels.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => void loadChannels(currentDevice.device_id)}
+                disabled={channelsLoading}
+                className="text-xs font-semibold text-blue-600 hover:underline disabled:opacity-50"
+              >
+                {channelsLoading ? "Refreshing..." : "Refresh"}
+              </button>
+            </div>
+
+            <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              {channelsLoading && channels.length === 0 ? (
+                <p className="text-xs text-slate-500">Loading channels...</p>
+              ) : channels.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  No channels configured yet. Add one below.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {channels.map((ch) => {
+                    const chIsOn = ch.state?.toUpperCase() === "ON";
+                    const isBusy = busyChannelId === ch.id;
+
+                    return (
+                      <div
+                        key={ch.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="rounded bg-blue-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-blue-700">
+                              CH{ch.channel_number}
+                            </span>
+                            <span className="truncate text-sm font-semibold text-slate-800">
+                              {ch.name}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            {ch.type} •{" "}
+                            <strong
+                              className={
+                                chIsOn ? "text-green-600" : "text-slate-600"
+                              }
+                            >
+                              {chIsOn ? "ON" : "OFF"}
+                            </strong>
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            void handleChannelCommand(
+                              ch,
+                              chIsOn ? "OFF" : "ON"
+                            )
+                          }
+                          className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition disabled:opacity-50 ${
+                            chIsOn
+                              ? "bg-amber-500 text-white hover:bg-amber-600"
+                              : "bg-blue-600 text-white hover:bg-blue-700"
+                          }`}
+                        >
+                          {isBusy ? "..." : chIsOn ? "Turn OFF" : "Turn ON"}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <form
+                onSubmit={(e) => void handleAddChannel(e)}
+                className="space-y-3 border-t border-slate-100 pt-4"
+              >
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Add New Channel
+                </p>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                      Ch #
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={channelNumber}
+                      onChange={(e) => setChannelNumber(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div className="col-span-2">
+                    <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                      Name
+                    </label>
+                    <input
+                      type="text"
+                      value={channelName}
+                      onChange={(e) => setChannelName(e.target.value)}
+                      placeholder="e.g. Ceiling Fan"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                    Type
+                  </label>
+                  <select
+                    value={channelType}
+                    onChange={(e) => setChannelType(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-500"
+                  >
+                    <option value="LIGHT">LIGHT</option>
+                    <option value="FAN">FAN</option>
+                    <option value="SWITCH">SWITCH</option>
+                    <option value="PUMP">PUMP</option>
+                  </select>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={creatingChannel}
+                  className="w-full rounded-xl bg-slate-900 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {creatingChannel ? "Adding Channel..." : "Add Channel"}
+                </button>
+
+                {channelMessage && (
+                  <div className="rounded-xl border border-green-200 bg-green-50 px-3 py-2 text-xs font-medium text-green-700">
+                    {channelMessage}
+                  </div>
+                )}
+
+                {channelError && (
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                    {channelError}
+                  </div>
+                )}
+              </form>
+            </div>
+          </section>
+
           <section className="mt-6">
             <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">
               Device Information
@@ -345,7 +610,6 @@ export default function DeviceDetailsDrawer({
 
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="space-y-4 text-sm">
-                {/* Device ID */}
                 <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-3">
                   <span className="text-slate-500">
                     Device ID
@@ -356,7 +620,6 @@ export default function DeviceDetailsDrawer({
                   </span>
                 </div>
 
-                {/* Type */}
                 <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-3">
                   <span className="text-slate-500">
                     Type
@@ -367,7 +630,6 @@ export default function DeviceDetailsDrawer({
                   </span>
                 </div>
 
-                {/* Firmware */}
                 <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-3">
                   <span className="text-slate-500">
                     Firmware
@@ -378,7 +640,6 @@ export default function DeviceDetailsDrawer({
                   </span>
                 </div>
 
-                {/* Home */}
                 <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-3">
                   <span className="text-slate-500">
                     Home
@@ -389,7 +650,6 @@ export default function DeviceDetailsDrawer({
                   </span>
                 </div>
 
-                {/* Room */}
                 <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-3">
                   <span className="text-slate-500">
                     Room
@@ -400,7 +660,6 @@ export default function DeviceDetailsDrawer({
                   </span>
                 </div>
 
-                {/* Last Seen */}
                 <div className="flex items-start justify-between gap-4">
                   <span className="text-slate-500">
                     Last Seen
@@ -414,9 +673,6 @@ export default function DeviceDetailsDrawer({
             </div>
           </section>
 
-          {/* =================================================
-              ROOM ASSIGNMENT
-          ================================================== */}
           <section className="mt-6">
             <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">
               Room Assignment
@@ -486,9 +742,6 @@ export default function DeviceDetailsDrawer({
             </div>
           </section>
 
-          {/* =================================================
-              OTA FIRMWARE UPDATE
-          ================================================== */}
           <section className="mt-6">
             <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">
               Firmware Update
@@ -549,9 +802,6 @@ export default function DeviceDetailsDrawer({
             </div>
           </section>
 
-          {/* =================================================
-              COMMAND STATUS
-          ================================================== */}
           <section className="mt-6">
             <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">
               Command Status
@@ -559,7 +809,6 @@ export default function DeviceDetailsDrawer({
 
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="space-y-4 text-sm">
-                {/* Pending command */}
                 <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-3">
                   <span className="text-slate-500">
                     Pending Command
@@ -576,7 +825,6 @@ export default function DeviceDetailsDrawer({
                   </span>
                 </div>
 
-                {/* Command updated */}
                 <div className="flex items-start justify-between gap-4">
                   <span className="text-slate-500">
                     Updated
@@ -590,9 +838,6 @@ export default function DeviceDetailsDrawer({
             </div>
           </section>
 
-          {/* =================================================
-              AUTOMATION STATUS
-          ================================================== */}
           <section className="mt-6">
             <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">
               Automation
@@ -622,9 +867,6 @@ export default function DeviceDetailsDrawer({
           </section>
         </div>
 
-        {/* ===================================================
-            FOOTER
-        ==================================================== */}
         <div className="border-t border-slate-200 bg-white px-6 py-4">
           <button
             type="button"
