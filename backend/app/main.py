@@ -18,6 +18,7 @@ from app.api.v1.device_channels import router as device_channels_router
 from app.api.v1.device_claims import router as device_claims_router
 from app.api.v1.devices import router as device_router
 from app.api.v1.firmware import router as firmware_router
+from app.api.v1.home_access import router as home_access_router
 from app.api.v1.homes import router as homes_router
 from app.api.v1.rooms import router as rooms_router
 from app.api.v1.schedules import router as schedules_router
@@ -113,6 +114,7 @@ V1_ROUTERS = (
     automation_router,
     schedules_router,
     homes_router,
+    home_access_router,
     rooms_router,
     telemetry_router,
     device_channels_router,
