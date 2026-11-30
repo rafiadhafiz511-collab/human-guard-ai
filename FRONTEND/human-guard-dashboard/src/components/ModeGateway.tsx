@@ -9,6 +9,11 @@ interface ModeGatewayProps {
   onRequestSmartHomeSetup?: () => void;
 }
 
+function isPumpDeviceType(deviceType?: string): boolean {
+  const normalized = deviceType?.trim().toUpperCase();
+  return normalized === "PUMP" || normalized === "SMART_PUMP";
+}
+
 export const ModeGateway: React.FC<ModeGatewayProps> = ({
   devices,
   onToggleDevice,
@@ -27,12 +32,8 @@ export const ModeGateway: React.FC<ModeGatewayProps> = ({
     }
   }, [mode]);
 
-  const pumpDevices = devices.filter(
-    (d) => d.device_type?.toUpperCase() === "PUMP"
-  );
-  const homeDevices = devices.filter(
-    (d) => d.device_type?.toUpperCase() !== "PUMP"
-  );
+  const pumpDevices = devices.filter((d) => isPumpDeviceType(d.device_type));
+  const homeDevices = devices.filter((d) => !isPumpDeviceType(d.device_type));
 
   // ১. মোড সিলেক্টর স্ক্রিন
   if (!mode) {
@@ -43,10 +44,10 @@ export const ModeGateway: React.FC<ModeGatewayProps> = ({
             HUMAN TECH CONTROL HUB
           </span>
           <h2 className="mt-2 text-xl font-bold text-white md:text-2xl">
-            আপনার প্রয়োজন অনুযায়ী মোড নির্বাচন করুন
+            আপনার প্রয়োজন অনুযায়ী মোড নির্বাচন করুন
           </h2>
           <p className="mt-1 text-xs text-slate-400">
-            Smart Pump দিয়ে দ্রুত শুরু করুন অথবা Smart Home-এর পুরো সিস্টেম দেখুন
+            Smart Pump দিয়ে দ্রুত শুরু করুন অথবা Smart Home-এর পুরো সিস্টেম দেখুন
           </p>
         </div>
 
@@ -143,10 +144,10 @@ export const ModeGateway: React.FC<ModeGatewayProps> = ({
           {pumpDevices.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-800 bg-slate-950/50 p-6 text-center">
               <p className="text-xs font-medium text-slate-300">
-                এই হোমে এখনো কোনো Smart Pump কন্ট্রোলার যুক্ত করা হয়নি।
+                এই হোমে এখনো কোনো Smart Pump কন্ট্রোলার যুক্ত করা হয়নি।
               </p>
               <p className="mt-1 text-xs text-slate-400">
-                + Add Device থেকে Device Type হিসেবে <b>PUMP</b> সিলেক্ট করে ডিভাইস যোগ করো।
+                + Add Device থেকে Device Type হিসেবে <b>PUMP</b> বা <b>SMART_PUMP</b> সিলেক্ট করে ডিভাইস যোগ করো।
               </p>
             </div>
           ) : (
@@ -198,7 +199,7 @@ export const ModeGateway: React.FC<ModeGatewayProps> = ({
                 Human Tech Smart Home System
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-slate-300">
-                আপনার বাড়ির রুমভিত্তিক লাইট, ফ্যান, এসি ও গিজার কন্ট্রোল এবং অটোমেশন যুক্ত করতে চান? একই অ্যাকাউন্টে Smart Home সিস্টেম আপগ্রেড করা যাবে।
+                আপনার বাড়ির রুমভিত্তিক লাইট, ফ্যান, এসি ও গিজার কন্ট্রোল এবং অটোমেশন যুক্ত করতে চান? একই অ্যাকাউন্টে Smart Home সিস্টেম আপগ্রেড করা যাবে।
               </p>
               {onRequestSmartHomeSetup && (
                 <button
