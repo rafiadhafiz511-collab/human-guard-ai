@@ -354,17 +354,17 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 p-5 text-slate-100 shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-lg rounded-bento border border-theme-border bg-card p-5 text-text-main shadow-soft">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+        <div className="flex items-start justify-between gap-3 border-b border-theme-border pb-3">
           <div>
-            <h2 className="text-lg font-semibold text-white">
+            <h2 className="text-lg font-bold text-text-main">
               Shared Pump / Home Access
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-muted">
               Home:{" "}
-              <span className="font-medium text-slate-200">
+              <span className="font-semibold text-text-main">
                 {homeName || homeId}
               </span>
             </p>
@@ -375,21 +375,21 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
               void stopCameraScanner();
               onClose();
             }}
-            className="rounded-lg px-2.5 py-1 text-sm text-slate-400 hover:bg-slate-800 hover:text-white"
+            className="rounded-xl px-2.5 py-1 text-sm text-muted transition hover:bg-elevated hover:text-text-main"
           >
             ✕
           </button>
         </div>
 
         {/* Tabs */}
-        <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-slate-800/80 p-1 text-xs font-medium">
+        <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl border border-theme-border bg-elevated p-1 text-xs font-semibold">
           <button
             type="button"
             onClick={() => setActiveTab("qr")}
             className={`rounded-lg py-2 transition ${
               activeTab === "qr"
-                ? "bg-emerald-600 text-white shadow"
-                : "text-slate-300 hover:text-white"
+                ? "bg-accent text-white shadow-sm"
+                : "text-muted hover:text-text-main"
             }`}
           >
             QR Share
@@ -399,8 +399,8 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
             onClick={() => setActiveTab("scan")}
             className={`rounded-lg py-2 transition ${
               activeTab === "scan"
-                ? "bg-emerald-600 text-white shadow"
-                : "text-slate-300 hover:text-white"
+                ? "bg-accent text-white shadow-sm"
+                : "text-muted hover:text-text-main"
             }`}
           >
             Scan / Join
@@ -410,8 +410,8 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
             onClick={() => setActiveTab("members")}
             className={`rounded-lg py-2 transition ${
               activeTab === "members"
-                ? "bg-emerald-600 text-white shadow"
-                : "text-slate-300 hover:text-white"
+                ? "bg-accent text-white shadow-sm"
+                : "text-muted hover:text-text-main"
             }`}
           >
             Members
@@ -420,12 +420,12 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
 
         {/* Alerts */}
         {errorMsg && (
-          <div className="mt-3 rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200">
+          <div className="mt-3 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-500">
             {errorMsg}
           </div>
         )}
         {successMsg && (
-          <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-950/50 px-3 py-2 text-xs text-emerald-200">
+          <div className="mt-3 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-500">
             {successMsg}
           </div>
         )}
@@ -433,15 +433,15 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
         {/* Tab 1: Generate QR */}
         {activeTab === "qr" && (
           <div className="mt-4 space-y-4">
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs">
-              <label htmlFor="qr-expiry" className="text-slate-300">
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-theme-border bg-elevated/70 p-3 text-xs">
+              <label htmlFor="qr-expiry" className="font-medium text-text-main">
                 মেয়াদ (ঘণ্টা):
               </label>
               <select
                 id="qr-expiry"
                 value={expiresInHours}
                 onChange={(e) => setExpiresInHours(Number(e.target.value))}
-                className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-white"
+                className="rounded-xl border border-theme-border bg-card px-2.5 py-1.5 text-text-main outline-none focus:border-accent"
               >
                 <option value={24}>24 Hours</option>
                 <option value={72}>72 Hours (3 Days)</option>
@@ -452,14 +452,14 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
                 type="button"
                 onClick={() => void handleGenerateQr()}
                 disabled={generatingQr}
-                className="rounded-lg bg-slate-700 px-3 py-1.5 font-medium text-white hover:bg-slate-600 disabled:opacity-50"
+                className="rounded-xl border border-theme-border bg-card px-3 py-1.5 font-semibold text-text-main transition hover:border-accent/50 hover:text-accent disabled:opacity-50"
               >
                 {generatingQr ? "Generating..." : "New QR"}
               </button>
             </div>
 
             {inviteData ? (
-              <div className="flex flex-col items-center rounded-xl border border-slate-800 bg-white p-4 text-slate-900">
+              <div className="flex flex-col items-center rounded-xl border border-theme-border bg-white p-4 text-slate-900">
                 <QRCodeSVG
                   value={inviteData.qr_payload || inviteData.token}
                   size={190}
@@ -473,13 +473,13 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleCopyPayload()}
-                  className="mt-3 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+                  className="mt-3 rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
                 >
                   {copied ? "Copied!" : "Copy Invite Link / Token"}
                 </button>
               </div>
             ) : (
-              <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-6 text-center text-xs text-slate-400">
+              <div className="rounded-xl border border-dashed border-theme-border bg-elevated/50 p-6 text-center text-xs text-muted">
                 {generatingQr
                   ? "QR কোড তৈরি হচ্ছে..."
                   : "QR কোড পাওয়া যায়নি"}
@@ -491,16 +491,16 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
         {/* Tab 2: Scan or Enter Token */}
         {activeTab === "scan" && (
           <div className="mt-4 space-y-4">
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+            <div className="rounded-xl border border-theme-border bg-elevated/70 p-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-300">
+                <span className="text-xs font-medium text-text-main">
                   ক্যামেরা দিয়ে QR স্ক্যান:
                 </span>
                 {!scanningActive ? (
                   <button
                     type="button"
                     onClick={() => void startCameraScanner()}
-                    className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
+                    className="rounded-xl bg-accent px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:opacity-90"
                   >
                     Start Camera
                   </button>
@@ -508,7 +508,7 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
                   <button
                     type="button"
                     onClick={() => void stopCameraScanner()}
-                    className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-500"
+                    className="rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-500"
                   >
                     Stop Camera
                   </button>
@@ -517,18 +517,18 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
 
               <div
                 id={scannerContainerId}
-                className={`mt-3 overflow-hidden rounded-lg ${
+                className={`mt-3 overflow-hidden rounded-xl ${
                   scanningActive
-                    ? "min-h-[220px] border border-slate-700"
+                    ? "min-h-[220px] border border-theme-border"
                     : "hidden"
                 }`}
               />
             </div>
 
-            <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+            <div className="space-y-2 rounded-xl border border-theme-border bg-elevated/70 p-3">
               <label
                 htmlFor="manual-qr-token"
-                className="block text-xs text-slate-300"
+                className="block text-xs font-medium text-text-main"
               >
                 অথবা Invite Token / Link পেস্ট করুন:
               </label>
@@ -539,13 +539,13 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
                   value={manualToken}
                   onChange={(e) => setManualToken(e.target.value)}
                   placeholder="HTQR-... অথবা humantech://join-home?token=..."
-                  className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                  className="flex-1 rounded-xl border border-theme-border bg-card px-3 py-2 text-xs text-text-main placeholder:text-muted focus:border-accent focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => void handleJoinByToken(manualToken)}
                   disabled={joining}
-                  className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                  className="rounded-xl bg-accent px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
                 >
                   {joining ? "Joining..." : "Join"}
                 </button>
@@ -557,23 +557,23 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
         {/* Tab 3: Members & Remove */}
         {activeTab === "members" && (
           <div className="mt-4 space-y-3">
-            <div className="flex items-center justify-between text-xs text-slate-400">
+            <div className="flex items-center justify-between text-xs text-muted">
               <span>মোট মেম্বার: {members.length}</span>
               <button
                 type="button"
                 onClick={() => void fetchMembers()}
-                className="rounded-md bg-slate-800 px-2.5 py-1 text-slate-200 hover:bg-slate-700"
+                className="rounded-lg border border-theme-border bg-elevated px-2.5 py-1 font-medium text-text-main transition hover:border-accent/40"
               >
                 Refresh
               </button>
             </div>
 
             {loadingMembers ? (
-              <div className="rounded-xl border border-slate-800 p-6 text-center text-xs text-slate-400">
+              <div className="rounded-xl border border-theme-border bg-elevated/50 p-6 text-center text-xs text-muted">
                 মেম্বার লিস্ট লোড হচ্ছে...
               </div>
             ) : members.length === 0 ? (
-              <div className="rounded-xl border border-slate-800 p-6 text-center text-xs text-slate-400">
+              <div className="rounded-xl border border-theme-border bg-elevated/50 p-6 text-center text-xs text-muted">
                 কোনো মেম্বার পাওয়া যায়নি।
               </div>
             ) : (
@@ -583,16 +583,16 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
                   return (
                     <div
                       key={`${member.id}-${member.user_id}`}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-theme-border bg-elevated/70 px-3 py-2.5"
                     >
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-white">
+                        <p className="truncate text-sm font-semibold text-text-main">
                           {member.name || member.email || member.user_id}
                         </p>
-                        <p className="truncate text-[11px] text-slate-400">
+                        <p className="truncate text-[11px] text-muted">
                           {member.email ? `${member.email} • ` : ""}
                           Role:{" "}
-                          <span className="uppercase text-emerald-400">
+                          <span className="font-semibold text-accent uppercase">
                             {member.role}
                           </span>
                         </p>
@@ -603,7 +603,7 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
                           type="button"
                           onClick={() => void handleRemoveMember(member.user_id)}
                           disabled={removingUserId === member.user_id}
-                          className="shrink-0 rounded-lg border border-rose-500/40 bg-rose-950/50 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-900/60 disabled:opacity-50"
+                          className="shrink-0 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-500 transition hover:bg-rose-500/20 disabled:opacity-50"
                         >
                           {removingUserId === member.user_id
                             ? "Removing..."

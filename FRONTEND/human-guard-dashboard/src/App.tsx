@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 
 import MainLayout from "./layouts/MainLayout";
@@ -15,10 +16,35 @@ import Detections from "./components/Detections";
 import { AuthProvider } from "./contexts/AuthContext";
 import { HomeProvider } from "./contexts/HomeContext";
 
+const THEME_STORAGE_KEY = "ht_ui_theme";
+const VALID_THEMES = new Set([
+  "light",
+  "dark",
+  "emerald",
+  "cyber-blue",
+  "sunset-amber",
+  "electric-violet",
+  "nordic-slate",
+  "crimson-rose",
+  "forest-green",
+  "coffee-warm",
+]);
+
+function ThemeInitializer() {
+  useEffect(() => {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    const initialTheme = saved && VALID_THEMES.has(saved) ? saved : "light";
+    document.documentElement.setAttribute("data-theme", initialTheme);
+  }, []);
+
+  return null;
+}
+
 export default function App() {
   return (
     <AuthProvider>
       <HomeProvider>
+        <ThemeInitializer />
         <BrowserRouter>
           <DeviceClaimGate>
             <Routes>
