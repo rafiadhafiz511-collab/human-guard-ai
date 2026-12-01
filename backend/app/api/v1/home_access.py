@@ -9,7 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 # তোমার app/api/v1/homes.py ফাইলে যেখান থেকে get_db ও get_current_user নেওয়া আছে, সেটি মিলিয়ে নাও:
-from app.database.session import get_db
+from app.database.database import get_db
 from app.auth.dependencies import get_current_user
 
 router = APIRouter(tags=["Home QR Access & Members"])
