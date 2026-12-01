@@ -69,6 +69,8 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
   const [joining, setJoining] = useState<boolean>(false);
   const [scanningActive, setScanningActive] = useState<boolean>(false);
   const scannerRef = useRef<Html5Qrcode | null>(null);
+  const isStartingCameraRef = useRef<boolean>(false);
+  const isHandlingScanRef = useRef<boolean>(false);
   const scannerContainerId = "ht-home-qr-reader";
 
   // Members state
@@ -97,18 +99,26 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
   }, [authToken]);
 
   const stopCameraScanner = useCallback(async () => {
+    isStartingCameraRef.current = false;
+    isHandlingScanRef.current = false;
     setScanningActive(false);
+
     const instance = scannerRef.current;
+    scannerRef.current = null;
+
     if (instance) {
       try {
         if (instance.isScanning) {
           await instance.stop();
         }
+      } catch {
+        // Ignore stop errors if already stopped
+      }
+      try {
         await instance.clear();
       } catch {
-        // Ignore cleanup issues on unmount or tab switch
+        // Ignore clear errors on unmount
       }
-      scannerRef.current = null;
     }
   }, []);
 
@@ -126,12 +136,12 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
       );
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.detail || "মেম্বার লিস্ট লোড করা যায়নি");
+        throw new Error(data.detail || "মেম্বার লিস্ট লোড করা যায়নি");
       }
       setMembers(Array.isArray(data.members) ? data.members : []);
     } catch (err: unknown) {
       setErrorMsg(
-        err instanceof Error ? err.message : "মেম্বার লিস্ট আনতে সমস্যা হয়েছে"
+        err instanceof Error ? err.message : "মেম্বার লিস্ট আনতে সমস্যা হয়েছে"
       );
     } finally {
       setLoadingMembers(false);
@@ -160,13 +170,13 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
       );
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.detail || "QR কোড তৈরি করা যায়নি");
+        throw new Error(data.detail || "QR কোড তৈরি করা যায়নি");
       }
       setInviteData(data);
-      setSuccessMsg("নতুন QR ইনভাইট কোড তৈরি হয়েছে।");
+      setSuccessMsg("নতুন QR ইনভাইট কোড তৈরি হয়েছে।");
     } catch (err: unknown) {
       setErrorMsg(
-        err instanceof Error ? err.message : "QR জেনারেট করতে সমস্যা হয়েছে"
+        err instanceof Error ? err.message : "QR জেনারেট করতে সমস্যা হয়েছে"
       );
     } finally {
       setGeneratingQr(false);
@@ -195,17 +205,17 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
         });
         const data = await res.json();
         if (!res.ok) {
-          throw new Error(data.detail || "হোমে যুক্ত হওয়া যায়নি");
+          throw new Error(data.detail || "হোমে যুক্ত হওয়া যায়নি");
         }
 
         setSuccessMsg(
-          data.message || `${data.home_name || "Home"}-এ যুক্ত হয়েছেন।`
+          data.message || `${data.home_name || "Home"}-এ যুক্ত হয়েছেন।`
         );
         setManualToken("");
         onMembershipChanged?.();
       } catch (err: unknown) {
         setErrorMsg(
-          err instanceof Error ? err.message : "Join করতে সমস্যা হয়েছে"
+          err instanceof Error ? err.message : "Join করতে সমস্যা হয়েছে"
         );
       } finally {
         setJoining(false);
@@ -215,34 +225,59 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
   );
 
   const startCameraScanner = useCallback(async () => {
+    if (isStartingCameraRef.current || scannerRef.current?.isScanning) {
+      return;
+    }
+
+    isStartingCameraRef.current = true;
+    isHandlingScanRef.current = false;
     setErrorMsg(null);
     setSuccessMsg(null);
-    await stopCameraScanner();
     setScanningActive(true);
 
-    setTimeout(async () => {
-      try {
-        const html5Qr = new Html5Qrcode(scannerContainerId);
-        scannerRef.current = html5Qr;
+    // Wait one animation frame so the container div is rendered before Html5Qrcode mounts
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => resolve())
+    );
 
-        await html5Qr.start(
-          { facingMode: "environment" },
-          { fps: 10, qrbox: { width: 220, height: 220 } },
-          (decodedText) => {
-            setManualToken(decodedText);
-            void handleJoinByToken(decodedText);
-          },
-          () => {
-            // Frame scan miss ignored
-          }
-        );
-      } catch {
-        setScanningActive(false);
-        setErrorMsg(
-          "ক্যামেরা চালু করা যায়নি। নিচে সরাসরি QR টোকেন/লিঙ্ক পেস্ট করে Join করতে পারেন।"
-        );
+    if (!isStartingCameraRef.current) {
+      return;
+    }
+
+    try {
+      const containerEl = document.getElementById(scannerContainerId);
+      if (!containerEl) {
+        throw new Error("Scanner container not found");
       }
-    }, 120);
+
+      const html5Qr = new Html5Qrcode(scannerContainerId);
+      scannerRef.current = html5Qr;
+
+      await html5Qr.start(
+        { facingMode: "environment" },
+        {
+          fps: 10,
+          qrbox: { width: 220, height: 220 },
+          aspectRatio: 1.0,
+        },
+        (decodedText) => {
+          if (isHandlingScanRef.current) return;
+          isHandlingScanRef.current = true;
+          setManualToken(decodedText);
+          void handleJoinByToken(decodedText);
+        },
+        () => {
+          // Normal frame scan miss; keep camera running
+        }
+      );
+    } catch {
+      await stopCameraScanner();
+      setErrorMsg(
+        "ক্যামেরা চালু করা যায়নি বা পারমিশন দেওয়া হয়নি। নিচে সরাসরি QR টোকেন/লিঙ্ক পেস্ট করে Join করতে পারেন।"
+      );
+    } finally {
+      isStartingCameraRef.current = false;
+    }
   }, [handleJoinByToken, stopCameraScanner]);
 
   const handleRemoveMember = async (targetUserId: string) => {
@@ -263,15 +298,15 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
       );
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.detail || "মেম্বার রিমুভ করা যায়নি");
+        throw new Error(data.detail || "মেম্বার রিমুভ করা যায়নি");
       }
 
       setMembers((prev) => prev.filter((m) => m.user_id !== targetUserId));
-      setSuccessMsg(data.message || "মেম্বারের অ্যাক্সেস বাতিল করা হয়েছে।");
+      setSuccessMsg(data.message || "মেম্বারের অ্যাক্সেস বাতিল করা হয়েছে।");
       onMembershipChanged?.();
     } catch (err: unknown) {
       setErrorMsg(
-        err instanceof Error ? err.message : "রিমুভ করতে সমস্যা হয়েছে"
+        err instanceof Error ? err.message : "রিমুভ করতে সমস্যা হয়েছে"
       );
     } finally {
       setRemovingUserId(null);
@@ -286,7 +321,7 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      setErrorMsg("কপি করা যায়নি, টোকেনটি ম্যানুয়ালি কপি করুন।");
+      setErrorMsg("কপি করা যায়নি, টোকেনটি ম্যানুয়ালি কপি করুন।");
     }
   };
 
@@ -307,15 +342,8 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
     if (activeTab !== "scan") {
       void stopCameraScanner();
     }
-  }, [
-    activeTab,
-    fetchMembers,
-    handleGenerateQr,
-    homeId,
-    inviteData,
-    isOpen,
-    stopCameraScanner,
-  ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, activeTab, homeId]);
 
   useEffect(() => {
     return () => {
@@ -407,7 +435,7 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
           <div className="mt-4 space-y-4">
             <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs">
               <label htmlFor="qr-expiry" className="text-slate-300">
-                মেয়াদ (ঘণ্টা):
+                মেয়াদ (ঘণ্টা):
               </label>
               <select
                 id="qr-expiry"
@@ -454,7 +482,7 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
               <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-6 text-center text-xs text-slate-400">
                 {generatingQr
                   ? "QR কোড তৈরি হচ্ছে..."
-                  : "QR কোড পাওয়া যায়নি"}
+                  : "QR কোড পাওয়া যায়নি"}
               </div>
             )}
           </div>
@@ -466,7 +494,7 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
             <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-slate-300">
-                  ক্যামেরা দিয়ে QR স্ক্যান:
+                  ক্যামেরা দিয়ে QR স্ক্যান:
                 </span>
                 {!scanningActive ? (
                   <button
@@ -546,7 +574,7 @@ export const HomeAccessModal: React.FC<HomeAccessModalProps> = ({
               </div>
             ) : members.length === 0 ? (
               <div className="rounded-xl border border-slate-800 p-6 text-center text-xs text-slate-400">
-                কোনো মেম্বার পাওয়া যায়নি।
+                কোনো মেম্বার পাওয়া যায়নি।
               </div>
             ) : (
               <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
